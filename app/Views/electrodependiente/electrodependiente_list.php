@@ -26,7 +26,8 @@
     /* Escritorio ancho: todos los filtros en una fila */
     @media (min-width: 1200px) {
         /* Buscar · Tipo · Localidad · Hospital · Riesgo · CUD · Estado · botones */
-        .ep-filtros .ej-filtro-fila { grid-template-columns: 2fr repeat(6, minmax(0, 1fr)) auto; }
+        /* Buscar · Tipo · Localidad · Hospital · Riesgo · Diagnóstico (más ancho) · CUD · Estado · botones */
+        .ep-filtros .ej-filtro-fila { grid-template-columns: 2fr repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)) auto; }
         .ep-filtros .ep-buscar { grid-column: auto; }
     }
     @media (min-width: 768px) {
@@ -244,7 +245,7 @@ if ($filtro_efector)     $chips[] = ['Hospital: ' . $nombreDe($efectores, $filtr
 if ($filtro_factor)      $chips[] = ['Riesgo: ' . ($filtro_factor === 'SIN_DATO' ? 'Sin dato' : $filtro_factor), 'factor_riesgo'];
 if ($filtro_cud)         $chips[] = ['CUD: ' . $filtro_cud, 'cud'];
 if ($filtro_obra_social) $chips[] = ['Obra social: ' . $nombreDe($obras_sociales, $filtro_obra_social, 'obra_social_id', 'nombre'), 'obra_social'];
-if ($filtro_diagnostico) $chips[] = ['Diagnóstico: ' . $nombreDe($diagnosticos, $filtro_diagnostico, 'diagnostico_id', 'nombre'), 'diagnostico'];
+if ($filtro_diagnostico !== '') $chips[] = ['Diagnóstico: ' . ($filtro_diagnostico === 'SIN' ? 'Sin diagnóstico' : $nombreDe($diagnosticos, $filtro_diagnostico, 'diagnostico_id', 'nombre')), 'diagnostico'];
 if ($filtro_seguimiento) $chips[] = ['Seguimiento: ' . $filtro_seguimiento, 'seguimiento'];
 // Selección hecha en la leyenda del mapa
 $selR = $mapaSel['riesgo'] ?? [];
@@ -253,7 +254,11 @@ $txtR = ['ALTO' => 'ALTO', 'MEDIANO' => 'MEDIANO', 'BAJO' => 'BAJO', 'SD' => 'Si
 $txtE = ['activo' => 'Activos', 'fallecido' => 'Fallecidos', 'desactivado' => 'Desactivados'];
 // Los botones elegidos se suman: ALTO + Sin dato = los ALTO del mapa y los que no están en el mapa
 if ($selR) {
-    $chips[] = ['Mapa · riesgo: ' . implode(' o ', array_map(static fn ($v) => $txtR[$v], $selR)), 'm_riesgo'];
+    // Niveles + Sin dato = todos los de esos niveles (con o sin coordenadas)
+    $nivelesSel = array_values(array_diff($selR, ['SD']));
+    $chips[] = [in_array('SD', $selR, true) && $nivelesSel
+        ? 'Mapa · riesgo: ' . implode(' o ', $nivelesSel) . ' (en el mapa y sin coordenadas)'
+        : 'Mapa · riesgo: ' . implode(' o ', array_map(static fn ($v) => $txtR[$v], $selR)), 'm_riesgo'];
 }
 if ($selE) $chips[] = ['Mapa · estado: ' . implode(' o ', array_map(static fn ($v) => $txtE[$v], $selE)), 'm_estado'];
 
@@ -418,6 +423,17 @@ $total = $k['total'] ?? 0;
                     <label for="f-riesgo">Riesgo</label>
                     <select id="f-riesgo" name="factor_riesgo"><option value="">Todos</option><?php foreach ($factores as $fr): ?><option value="<?= esc($fr, 'attr') ?>" <?= $filtro_factor == $fr ? 'selected' : '' ?>><?= esc($fr) ?></option><?php endforeach; ?><option value="SIN_DATO" <?= $filtro_factor === 'SIN_DATO' ? 'selected' : '' ?>>Sin dato</option></select>
                 </div>
+                <!-- Diagnóstico: principal o cualquiera de los del paciente; ordenados por cantidad de pacientes -->
+                <div class="ej-filtro <?= $filtro_diagnostico !== '' ? 'activo' : '' ?>">
+                    <label for="f-dx">Diagnóstico</label>
+                    <select id="f-dx" name="diagnostico" title="Pacientes que tienen ese diagnóstico (principal o secundario)" data-buscador="Buscar diagnóstico…">
+                        <option value="">Todos</option>
+                        <option value="SIN" <?= $filtro_diagnostico === 'SIN' ? 'selected' : '' ?>>Sin diagnóstico</option>
+                        <?php foreach ($diagnosticosOpciones as $o): ?>
+                            <option value="<?= (int) $o['id'] ?>" <?= $filtro_diagnostico === (string) $o['id'] ? 'selected' : '' ?>><?= esc($o['nombre']) ?> (<?= (int) $o['pacientes'] ?>)</option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
                 <div class="ej-filtro <?= $filtro_cud ? 'activo' : '' ?>">
                     <label for="f-cud">CUD</label>
                     <select id="f-cud" name="cud"><option value="">Todos</option><option value="SI" <?= $filtro_cud == 'SI' ? 'selected' : '' ?>>Sí</option><option value="NO" <?= $filtro_cud == 'NO' ? 'selected' : '' ?>>No</option></select>
@@ -511,7 +527,7 @@ $total = $k['total'] ?? 0;
                     <span class="ep-rotulo">Riesgo:</span>
                     <span class="ep-grupo-botones">
                     <?php foreach (['ALTO' => [Semaforo::color('ALTO'), 'ALTO'], 'MEDIANO' => [Semaforo::color('MEDIANO'), 'MEDIANO'], 'BAJO' => [Semaforo::color('BAJO'), 'BAJO'], 'SD' => [Semaforo::color('PENDIENTE'), 'Sin dato']] as $r => [$color, $txt]): ?>
-                        <button type="button" class="ep-capa" data-riesgo="<?= $r ?>" aria-pressed="<?= in_array($r, $selR, true) ? 'true' : 'false' ?>" title="<?= $r === 'SD' ? 'Pacientes sin riesgo cargado o sin coordenadas (los que no están en el mapa)' : 'Ver solo este nivel (se puede combinar)' ?>" <?= $cuentaMapa[$r] ? '' : 'disabled' ?>>
+                        <button type="button" class="ep-capa" data-riesgo="<?= $r ?>" aria-pressed="<?= in_array($r, $selR, true) ? 'true' : 'false' ?>" title="<?= $r === 'SD' ? 'Pacientes sin riesgo cargado o sin coordenadas (los que no están en el mapa). Con un nivel elegido: agrega los de ese nivel sin coordenadas (ALTO + Sin dato = todos los ALTO)' : 'Ver solo este nivel (se puede combinar)' ?>" <?= $cuentaMapa[$r] ? '' : 'disabled' ?>>
                             <i class="punto" style="background:<?= $color ?>;"></i><?= $txt ?> <small><?= $cuentaMapa[$r] ?></small>
                         </button>
                     <?php endforeach; ?>
@@ -954,14 +970,16 @@ $total = $k['total'] ?? 0;
     // ¿El paciente pasa la selección de riesgo de la leyenda? (igual que el filtro del servidor)
     // · Nada elegido: los del mapa; los que no tienen coordenadas también al buscar o con un filtro
     //   de la barra de arriba (así las tarjetas muestran a los mismos pacientes que la tabla).
-    // · Lo elegido se suma (vale cualquiera de los botones):
-    //   - un nivel (ALTO, MEDIANO, BAJO): los de ese riesgo que están en el mapa;
-    //   - "Sin dato": los que no tienen coordenadas y los del mapa con riesgo sin cargar.
-    //   Ej.: ALTO + Sin dato = los ALTO del mapa más los que no están en el mapa.
+    // · Solo niveles (ALTO, MEDIANO, BAJO): los de esos riesgos que están en el mapa.
+    // · Solo "Sin dato": los que no tienen coordenadas y los del mapa con riesgo sin cargar.
+    // · Niveles + "Sin dato": TODOS los de esos niveles, estén en el mapa o no ("Sin dato" agrega los
+    //   que no tienen coordenadas). Ej.: ALTO + Sin dato = todos los ALTO. Igual que el filtro del servidor.
     function riesgoVisible(p, conPin, selR, q) {
         if (!selR) return conPin || !!q || FILTRO_ARRIBA;
-        var enSinDato = !conPin || p.riesgo === 'SD';
-        return (!!selR.SD && enSinDato) || (conPin && p.riesgo !== 'SD' && !!selR[p.riesgo]);
+        var hayNiveles = Object.keys(selR).some(function (k) { return k !== 'SD'; });
+        if (selR.SD && hayNiveles) return p.riesgo !== 'SD' && !!selR[p.riesgo];
+        if (selR.SD) return !conPin || p.riesgo === 'SD';
+        return conPin && p.riesgo !== 'SD' && !!selR[p.riesgo];
     }
     // Conteos de la leyenda y del título según lo que coincide con el buscador.
     // Riesgo: los del mapa por nivel; "Sin dato" suma además a los que no tienen coordenadas.

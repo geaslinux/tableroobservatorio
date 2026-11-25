@@ -136,6 +136,14 @@
     /* Desde / Hasta: el rótulo a la izquierda del campo, en la misma línea (no encima) */
     .sm-periodo-campo { flex-direction: row; align-items: center; gap: 8px; }
     .sm-periodo-campo .ml-filtro-label { min-width: 44px; }
+    /* Filtro por diagnóstico: desplegable más ancho (nombres largos) */
+    .sm-filtro-dx { min-width: 220px; max-width: 320px; }
+    /* Tabla "Pacientes por diagnóstico": cada fila aplica el filtro; la elegida se resalta */
+    .sm-dx-enlace { color: inherit; text-decoration: none; }
+    .sm-dx-enlace:hover { color: var(--teal-dark, #087e83); text-decoration: underline; }
+    .sm-dx-fila.is-elegido td { background: #e6f6f4; font-weight: 700; }
+    .sm-dx-fila.is-elegido td:first-child { box-shadow: inset 4px 0 0 var(--teal, #2ab7a6); }
+    .sm-dx-fila.is-elegido .sm-dx-enlace span { margin-left: 4px; opacity: .7; }
     .sm-periodos .ml-filtro-label { margin-right: 6px; }
     .sm-periodos .ej-periodo { height: 28px; padding: 0 12px; font-size: 12px; }
     /* Desde / Hasta: mismo alto que los desplegables (36px), con el ícono del calendario adentro */
@@ -256,7 +264,7 @@
     .sm-tabla-compacta { table-layout: fixed; font-size: 12.5px; }
     /* Ocupan el espacio disponible sin pasarse de su ancho ideal (nunca aparece desplazamiento lateral):
        la columna del nombre se queda con lo que dejan las columnas numéricas de 70px */
-    #tablaDiagnostico { width: 100%; max-width: 520px; } /* 240 + 4 × 70 */
+    #tablaDiagnostico { width: 100%; max-width: 590px; } /* 240 + 5 × 70 (pacientes, %, riesgo alto, adultos, niños) */
     #tablaLocalidad   { width: 100%; max-width: 410px; } /* 200 + 3 × 70 */
     @media (max-width: 992px) { #tablaDiagnostico, #tablaLocalidad { max-width: none; } }
     .sm-tabla-compacta col.col-num { width: 70px; }
@@ -504,6 +512,7 @@
         'localidad'     => $filtro_localidad,
         'tipo'          => $filtro_tipo,
         'factor_riesgo' => $filtro_factor,
+        'diagnostico'   => $filtro_diagnostico,
     ], 'strlen') + [
         'estado'        => $filtro_estado === 'todos' ? '' : $filtro_estado,
         'desde'         => $filtro_desde,
@@ -518,6 +527,7 @@
         'localidad'     => $filtro_localidad,
         'tipo'          => $filtro_tipo,
         'factor_riesgo' => $filtro_factor,
+        'diagnostico'   => $filtro_diagnostico,
     ], 'strlen') + ['estado' => $filtro_estado, 'desde' => $filtro_desde, 'hasta' => $filtro_hasta, 'tab' => $tab];
     $conFiltro = static function (array $cambios) use ($filtrosPanel, $urlPanel) {
         $q = array_filter($cambios + $filtrosPanel, static fn ($v) => $v !== null);
@@ -555,6 +565,17 @@
     if ($filtro_localidad !== '')   $chips[] = ['Localidad: ' . $nombreDe($localidades, $filtro_localidad, 'localidad_id'), $conFiltro(['localidad' => null])];
     if ($filtro_tipo !== '')        $chips[] = ['Tipo: ' . ($filtro_tipo === 'ADULTO' ? 'Adulto' : 'Niño'), $conFiltro(['tipo' => null])];
     if ($filtro_factor !== '')      $chips[] = ['Riesgo: ' . $filtro_factor, $conFiltro(['factor_riesgo' => null])];
+    // Diagnóstico: nombre del elegido ("Sin diagnóstico" = sin diagnóstico cargado)
+    $nombreDiagnostico = $filtro_diagnostico === 'SIN' ? 'Sin diagnóstico'
+        : ($filtro_diagnostico !== '' ? $nombreDe($diagnosticosOpciones, $filtro_diagnostico, 'id') : '');
+    if ($filtro_diagnostico !== '') $chips[] = ['Diagnóstico: ' . $nombreDiagnostico, $conFiltro(['diagnostico' => null])];
+    // Enlace de cada diagnóstico (tabla y gráfico): aplica ese filtro; si ya está elegido, lo quita
+    $urlDiagnostico = static function ($id) use ($conFiltro, $filtro_diagnostico) {
+        $valor = ($id === null || $id === '') ? 'SIN' : (string) $id;
+
+        return $conFiltro(['diagnostico' => $valor === $filtro_diagnostico ? null : $valor, 'tab' => 'perfil']);
+    };
+    $diagnosticoElegido = static fn ($id) => $filtro_diagnostico !== '' && (($id === null || $id === '') ? 'SIN' : (string) $id) === $filtro_diagnostico;
 
     $coloresRiesgo = ['ALTO' => '#D96C6C', 'MEDIANO' => '#F2A272', 'BAJO' => '#5BB8A6', 'S/D' => '#708090']; // danger / warning / success / slate (public/js/dashboard-colors.js)
 
@@ -661,6 +682,17 @@
                         <option value="">Todos</option>
                         <?php foreach (['ALTO', 'MEDIANO', 'BAJO'] as $r): ?>
                             <option value="<?= $r ?>" <?= $filtro_factor == $r ? 'selected' : '' ?>><?= ucfirst(strtolower($r)) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <!-- Diagnóstico: principal o cualquiera de los del paciente; ordenados por cantidad de pacientes -->
+                <div class="ml-filtro-group">
+                    <span class="ml-filtro-label">Diagnóstico</span>
+                    <select name="diagnostico" class="ml-filtro-select sm-filtro-dx" title="Pacientes que tienen ese diagnóstico (principal o secundario)" data-buscador="Buscar diagnóstico…">
+                        <option value="">Todos</option>
+                        <option value="SIN" <?= $filtro_diagnostico === 'SIN' ? 'selected' : '' ?>>Sin diagnóstico</option>
+                        <?php foreach ($diagnosticosOpciones as $o): ?>
+                            <option value="<?= (int) $o['id'] ?>" <?= $filtro_diagnostico === (string) $o['id'] ? 'selected' : '' ?>><?= esc($o['nombre']) ?> (<?= (int) $o['pacientes'] ?>)</option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -778,20 +810,27 @@
                             <?php endif; ?>
                         </div>
                         <table class="ml-stats-table sm-tabla-compacta" id="tablaDiagnostico">
-                            <colgroup><col class="col-nombre"><col class="col-num"><col class="col-num"><col class="col-num"><col class="col-num"></colgroup>
+                            <colgroup><col class="col-nombre"><col class="col-num"><col class="col-num"><col class="col-num"><col class="col-num"><col class="col-num"></colgroup>
                             <thead>
-                                <tr><th>Diagnóstico</th><th class="num">Pacientes</th><th class="num">%</th><th class="num">Riesgo<br>alto</th><th class="num">Niños</th></tr>
+                                <tr><th>Diagnóstico</th><th class="num">Pacientes</th><th class="num">%</th><th class="num">Riesgo<br>alto</th><th class="num">Adultos</th><th class="num">Niños</th></tr>
                             </thead>
                             <tbody>
                                 <?php if (empty($porDiagnostico)): ?>
-                                    <tr><td colspan="5" class="ml-stats-vacio">Sin pacientes por diagnóstico para los filtros elegidos</td></tr>
+                                    <tr><td colspan="6" class="ml-stats-vacio">Sin pacientes por diagnóstico para los filtros elegidos</td></tr>
                                 <?php endif; ?>
-                                <?php foreach ($porDiagnostico as $f): ?>
-                                <tr>
-                                    <td><?= esc($f['diagnostico']) ?></td>
+                                <?php
+                                // La tabla no se filtra por diagnóstico (muestra todos): totales y % salen de sus filas
+                                $totalDx = array_sum(array_column($porDiagnostico, 'pacientes'));
+                                foreach ($porDiagnostico as $f):
+                                    $elegido = $diagnosticoElegido($f['id']);
+                                ?>
+                                <tr class="sm-dx-fila <?= $elegido ? 'is-elegido' : '' ?>">
+                                    <td><a class="sm-dx-enlace" href="<?= esc($urlDiagnostico($f['id']), 'attr') ?>"
+                                           title="<?= $elegido ? 'Quitar el filtro de diagnóstico' : 'Ver solo los pacientes con este diagnóstico' ?>"><?= esc($f['diagnostico']) ?><?= $elegido ? ' <span aria-hidden="true">×</span>' : '' ?></a></td>
                                     <td class="num"><?= $fmt($f['pacientes']) ?></td>
-                                    <td class="num"><?= $pct($f['pacientes'], $kpi['pacientes']) ?></td>
+                                    <td class="num"><?= $pct($f['pacientes'], $totalDx) ?></td>
                                     <td class="num"><?= $fmt($f['alto']) ?></td>
+                                    <td class="num"><?= $fmt($f['adultos']) ?></td>
                                     <td class="num"><?= $fmt($f['ninos']) ?></td>
                                 </tr>
                                 <?php endforeach; ?>
@@ -800,10 +839,11 @@
                             <tfoot>
                                 <tr>
                                     <td>Total</td>
-                                    <td class="num"><?= $fmt($kpi['pacientes']) ?></td>
+                                    <td class="num"><?= $fmt($totalDx) ?></td>
                                     <td class="num">100%</td>
-                                    <td class="num"><?= $fmt($kpi['riesgo_alto']) ?></td>
-                                    <td class="num"><?= $fmt($kpi['ninos']) ?></td>
+                                    <td class="num"><?= $fmt(array_sum(array_column($porDiagnostico, 'alto'))) ?></td>
+                                    <td class="num"><?= $fmt(array_sum(array_column($porDiagnostico, 'adultos'))) ?></td>
+                                    <td class="num"><?= $fmt(array_sum(array_column($porDiagnostico, 'ninos'))) ?></td>
                                 </tr>
                             </tfoot>
                             <?php endif; ?>
@@ -908,13 +948,13 @@
                         <!-- Leyenda como filtro (igual que el mapa del listado de electrodependientes): sin nada
                              elegido se ven todos; dentro de un grupo vale cualquiera de los elegidos y entre
                              grupos tienen que cumplirse los dos. "S/D" = los que no están en el mapa (sin
-                             coordenadas o sin riesgo); S/D + ALTO = los ALTO del mapa más los que no están en el mapa. -->
+                             coordenadas o sin riesgo); S/D + ALTO = todos los ALTO (en el mapa y sin coordenadas). -->
                         <div class="sm-leyenda-filtros" id="filtroLeyenda">
                             <div class="sm-legend-group sm-legend-filtro" id="filtroRiesgo" data-grupo="riesgo">
                                 <span class="sm-legend-rotulo">Riesgo:</span>
                                 <?php foreach ($coloresRiesgo as $r => $c): ?>
                                     <button type="button" class="sm-legend-item sm-legend-btn" data-riesgo="<?= esc($r, 'attr') ?>" aria-pressed="false"
-                                            title="<?= $r === 'S/D' ? 'Pacientes que no están en el mapa (sin coordenadas o sin riesgo cargado). Se suma a los niveles elegidos' : 'Ver solo riesgo ' . esc($r, 'attr') . ' (se puede combinar)' ?>">
+                                            title="<?= $r === 'S/D' ? 'Pacientes que no están en el mapa (sin coordenadas o sin riesgo cargado). Con un nivel elegido: agrega los de ese nivel sin coordenadas (ALTO + S/D = todos los ALTO)' : 'Ver solo riesgo ' . esc($r, 'attr') . ' (se puede combinar)' ?>">
                                         <span class="sm-legend-color" style="background:<?= $c ?>;"></span>
                                         <?= esc($r) ?> <small>0</small>
                                     </button>
@@ -1140,7 +1180,8 @@ document.addEventListener('click', function (e) {
         Chart.register(ChartDataLabels);
     }
 
-    var porDiagnostico = <?= json_encode(array_slice($porDiagnostico, 0, 10)) ?>;
+    // Cada barra lleva su enlace (aplica / quita el filtro de diagnóstico) y si es la elegida
+    var porDiagnostico = <?= json_encode(array_map(static fn ($f) => $f + ['url' => $urlDiagnostico($f['id']), 'elegido' => $diagnosticoElegido($f['id'])], array_slice($porDiagnostico, 0, 10)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
     var porRiesgo      = <?= json_encode($porRiesgo) ?>;
     var estadoPadron   = <?= json_encode($estadoPadron ?? [], JSON_UNESCAPED_UNICODE) ?>; // [{estado, tipo, riesgo, pacientes}]
     var riesgoPorTipo  = <?= json_encode($riesgoPorTipo) ?>;
@@ -1253,8 +1294,24 @@ document.addEventListener('click', function (e) {
         return lineas;
     }
 
-    function crearBarrasH(id, etiquetas, valores, color, mensajeSinDatos) {
+    // urls (opcional): un enlace por barra; al hacer clic en la barra (o su etiqueta) se abre
+    function crearBarrasH(id, etiquetas, valores, color, mensajeSinDatos, urls) {
         if (sinDatos(valores)) { mostrarSinDatos(id, mensajeSinDatos); return; }
+        var extra = !urls ? {} : {
+            onClick: function (e, elementos, chart) {
+                var i = elementos.length ? elementos[0].index : null;
+                // Clic sobre la etiqueta del eje Y (no sobre la barra)
+                if (i === null) {
+                    var y = chart.scales.y;
+                    if (e.x <= y.right) i = y.getValueForPixel(e.y);
+                }
+                if (i !== null && i >= 0 && urls[Math.round(i)]) window.location.href = urls[Math.round(i)];
+            },
+            onHover: function (e, elementos, chart) {
+                var sobreEtiqueta = e.x <= chart.scales.y.right && e.y >= chart.chartArea.top && e.y <= chart.chartArea.bottom;
+                chart.canvas.style.cursor = elementos.length || sobreEtiqueta ? 'pointer' : 'default';
+            }
+        };
         new Chart(document.getElementById(id), {
             type: 'bar',
             data: {
@@ -1274,7 +1331,9 @@ document.addEventListener('click', function (e) {
                     x: { beginAtZero: true, grace: '15%', ticks: { precision: 0 } },
                     y: { ticks: { autoSkip: false, font: { size: 10 } } }
                 },
-                layout: { padding: { right: 20 } }
+                layout: { padding: { right: 20 } },
+                onClick: extra.onClick,
+                onHover: extra.onHover
             }
         });
     }
@@ -1282,12 +1341,15 @@ document.addEventListener('click', function (e) {
     // ══ Gráficos: PERFIL ══
     // Cada gráfico se dibuja la primera vez que se muestra en el visor (Chart.js no mide contenedores ocultos)
     function graficoDiagnostico() {
+        // Con un diagnóstico elegido: esa barra en el color fuerte y las demás más claras. Clic = filtrar.
+        var hayElegido = porDiagnostico.some(function (d) { return d.elegido; });
         crearBarrasH(
             'chartDiagnostico',
             porDiagnostico.map(function (d) { return d.diagnostico; }),
             porDiagnostico.map(function (d) { return parseInt(d.pacientes, 10); }),
-            dashboardColors.primary,
-            'Sin pacientes de salud mental por diagnóstico para los filtros elegidos'
+            hayElegido ? porDiagnostico.map(function (d) { return d.elegido ? dashboardColors.secondary : (window.colorAlfa ? window.colorAlfa(dashboardColors.primary, 0.45) : '#b9dfe9'); }) : dashboardColors.primary,
+            'Sin pacientes de salud mental por diagnóstico para los filtros elegidos',
+            porDiagnostico.map(function (d) { return d.url; })
         );
     }
 
@@ -1833,7 +1895,7 @@ document.addEventListener('click', function (e) {
     // ¿Hay algún filtro de la barra de arriba (además del estado "Activos" que viene por defecto)?
     // Entonces la lista muestra a todos los que cumplen el filtro, también los que no tienen coordenadas.
     // (El año en curso también es un valor por defecto: no cuenta como filtro elegido)
-    var FILTRO_ARRIBA = <?= ($filtro_efector !== '' || $filtro_localidad !== '' || $filtro_tipo !== '' || $filtro_factor !== '' || in_array($filtro_estado, ['desactivado', 'fallecido'], true) || !$esPeriodoDefecto) ? 'true' : 'false' ?>;
+    var FILTRO_ARRIBA = <?= ($filtro_efector !== '' || $filtro_localidad !== '' || $filtro_tipo !== '' || $filtro_factor !== '' || $filtro_diagnostico !== '' || in_array($filtro_estado, ['desactivado', 'fallecido'], true) || !$esPeriodoDefecto) ? 'true' : 'false' ?>;
 
     // Un fallecido cuenta solo como fallecido (igual que las tarjetas de arriba)
     function estadoDe(p) {
@@ -1849,15 +1911,18 @@ document.addEventListener('click', function (e) {
     }
     // ¿El paciente pasa la selección de riesgo de la leyenda?
     // · Nada elegido: los del mapa; los que no tienen coordenadas también al buscar o con un filtro de arriba.
-    // · Lo elegido se suma (vale cualquiera de los botones), igual que en Electrodependientes:
-    //   - un nivel (ALTO, MEDIANO, BAJO): los de ese riesgo que están en el mapa;
-    //   - "S/D": los que no están en el mapa (sin coordenadas) y los del mapa sin riesgo cargado.
-    //   Ej.: ALTO + S/D = los ALTO del mapa más los que no están en el mapa.
+    // · Igual que en Electrodependientes:
+    //   - solo niveles (ALTO, MEDIANO, BAJO): los de esos riesgos que están en el mapa;
+    //   - solo "S/D": los que no están en el mapa (sin coordenadas) y los del mapa sin riesgo cargado;
+    //   - niveles + "S/D": TODOS los de esos niveles, estén en el mapa o no (S/D agrega los que no tienen
+    //     coordenadas). Ej.: ALTO + S/D = todos los ALTO.
     function riesgoVisible(p, conPin, selR, hayBusqueda) {
         if (!selR) return conPin || hayBusqueda || FILTRO_ARRIBA;
         var r = riesgoDe(p);
-        var enSinDato = !conPin || r === 'S/D';
-        return (!!selR['S/D'] && enSinDato) || (conPin && r !== 'S/D' && !!selR[r]);
+        var hayNiveles = Object.keys(selR).some(function (k) { return k !== 'S/D'; });
+        if (selR['S/D'] && hayNiveles) return r !== 'S/D' && !!selR[r];
+        if (selR['S/D']) return !conPin || r === 'S/D';
+        return conPin && r !== 'S/D' && !!selR[r];
     }
 
     // Filtra lista y pines por la leyenda (riesgo y estado), el nombre y el DNI (se combinan)

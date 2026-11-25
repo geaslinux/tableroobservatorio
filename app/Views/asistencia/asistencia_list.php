@@ -136,6 +136,15 @@
     }
     .at-stats-table tbody td { padding: 7px 5px; border-bottom: 1px solid #eef0f3; color: var(--text-main); }
     .at-stats-table tbody tr:hover { background: #f8f9fb; }
+    /* Paginación de la tabla "Total por base / ejercicio" */
+    .at-tabla-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; width: 90%; }
+    .at-pag-size { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+    .at-pag-size select { height: 30px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; font-size: 12px; background: #fff; }
+    .at-tabla-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; width: 90%; }
+    .at-tabla-info { font-size: 12px; color: var(--text-muted); }
+    .at-tabla-botones { display: flex; align-items: center; gap: 8px; }
+    .at-tabla-pagina { font-size: 12px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+    @media (max-width: 768px) { .at-tabla-cab, .at-tabla-pager { width: 100%; } }
     .at-chart-box { position: relative; width: 100%; height: 550px; padding: 30px; }
     .at-chart-box.is-large { height: 500px; }
     .at-chart-box canvas { height: 100% !important; width: 100% !important; }
@@ -371,6 +380,22 @@
                     <div class="at-stats-table-wrap">
                         <div class="at-chart-title" style="text-align:left;">Total por base / ejercicio</div>
                         <table class="at-stats-table">
+                        <!-- Tabla paginada en el navegador (el total de abajo suma todas las filas) -->
+                        <div class="at-tabla-cab">
+                            <div class="at-chart-title" style="text-align:left; margin:0;">Total por base / ejercicio</div>
+                            <?php if (count($statsFilas) > 10): ?>
+                                <label class="at-pag-size">
+                                    Mostrar
+                                    <select id="tablaPorPagina" aria-label="Filas por página" data-nativo>
+                                        <option value="10">10</option>
+                                        <option value="15">15</option>
+                                        <option value="25">25</option>
+                                    </select>
+                                    por página
+                                </label>
+                            <?php endif; ?>
+                        </div>
+                        <table class="at-stats-table" id="tablaTotales">
                             <thead>
                                 <tr>
                                     <th>Base</th>
@@ -401,6 +426,16 @@
                             </tfoot>
                             <?php endif; ?>
                         </table>
+                        <?php if (count($statsFilas) > 10): ?>
+                            <div class="at-tabla-pager" id="tablaPager">
+                                <span class="at-tabla-info" id="tablaInfo"></span>
+                                <div class="at-tabla-botones">
+                                    <button type="button" class="bl-btn ghost sm" id="tablaPrev">Anterior</button>
+                                    <span class="at-tabla-pagina" id="tablaPagina"></span>
+                                    <button type="button" class="bl-btn ghost sm" id="tablaNext">Siguiente</button>
+                                </div>
+                            </div>
+                        <?php endif; ?>
                     </div>
 
                     <!-- Gráficos apilados: barras arriba, dona abajo -->
@@ -1306,5 +1341,38 @@
 
         inicializarCharts();
     })();//111
+
+    // ── Paginación de la tabla "Total por base / ejercicio" (en el navegador; el total suma todas las filas) ──
+    (function () {
+        var tabla = document.getElementById('tablaTotales');
+        var pager = document.getElementById('tablaPager');
+        if (!tabla || !pager) return;
+        var filas = Array.prototype.slice.call(tabla.tBodies[0].rows);
+        var selector = document.getElementById('tablaPorPagina');
+        var info = document.getElementById('tablaInfo');
+        var pagina = document.getElementById('tablaPagina');
+        var prev = document.getElementById('tablaPrev');
+        var next = document.getElementById('tablaNext');
+        var porPagina = 10;
+        var actual = 0;
+        var fmt = new Intl.NumberFormat('es-AR');
+
+        function mostrar() {
+            var total = filas.length;
+            var paginas = Math.max(1, Math.ceil(total / porPagina));
+            actual = Math.min(Math.max(0, actual), paginas - 1);
+            var desde = actual * porPagina;
+            var hasta = Math.min(total, desde + porPagina);
+            filas.forEach(function (tr, i) { tr.style.display = i >= desde && i < hasta ? '' : 'none'; });
+            info.textContent = 'Mostrando ' + fmt.format(desde + 1) + '–' + fmt.format(hasta) + ' de ' + fmt.format(total);
+            pagina.textContent = 'Página ' + (actual + 1) + ' de ' + paginas;
+            prev.disabled = actual === 0;
+            next.disabled = actual >= paginas - 1;
+        }
+        prev.addEventListener('click', function () { actual--; mostrar(); });
+        next.addEventListener('click', function () { actual++; mostrar(); });
+        if (selector) selector.addEventListener('change', function () { porPagina = parseInt(selector.value, 10) || 10; actual = 0; mostrar(); });
+        mostrar();
+    })();
 </script>
 <?= $this->endSection() ?>

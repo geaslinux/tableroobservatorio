@@ -2,6 +2,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Libraries\FiltroDiagnostico;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -63,7 +64,7 @@ class ElectrodependienteController extends BaseController
         $filtro_localidad   = $this->request->getGet('localidad')     ?? '';
         $filtro_efector     = $this->request->getGet('efector')       ?? '';
         $filtro_obra_social = $this->request->getGet('obra_social')   ?? '';
-        $filtro_diagnostico = $this->request->getGet('diagnostico')   ?? '';
+        $filtro_diagnostico = FiltroDiagnostico::valor($this->request->getGet('diagnostico'));
         $filtro_factor      = $this->request->getGet('factor_riesgo') ?? '';
         $filtro_seguimiento = $this->request->getGet('seguimiento')   ?? '';
         $filtro_cud         = $this->request->getGet('cud')           ?? '';
@@ -78,7 +79,8 @@ class ElectrodependienteController extends BaseController
         if ($filtro_localidad)   $model->where('electrodependiente.localidad_id',   $filtro_localidad);
         if ($filtro_efector)     $model->where('electrodependiente.efector_id',     $filtro_efector);
         if ($filtro_obra_social) $model->where('electrodependiente.obra_social_id', $filtro_obra_social);
-        if ($filtro_diagnostico) $model->where('electrodependiente.diagnostico_id', $filtro_diagnostico);
+        // Diagnóstico: principal o cualquiera de los del paciente; "SIN" = sin diagnóstico cargado
+        if ($cond = FiltroDiagnostico::condicion($filtro_diagnostico, \Config\Database::connect())) $model->where($cond, null, false);
         if (in_array('factor_riesgo', $omitir, true)) {
             // Conteo de la leyenda de riesgo: no se filtra por riesgo
         } elseif ($filtro_factor === 'SIN_DATO') {
@@ -136,10 +138,14 @@ class ElectrodependienteController extends BaseController
     private function aplicarSeleccionMapa($model, array $sel): void
     {
         $db = \Config\Database::connect();
-        // Los botones elegidos se suman (vale cualquiera). Ej.: ALTO + Sin dato = los ALTO del mapa más
-        // los que no están en el mapa (sin coordenadas o sin riesgo); con el filtro Riesgo ALTO de arriba,
-        // eso da todos los ALTO.
+        // · Solo niveles: los de esos riesgos en el mapa. · Solo "Sin dato": los que no están en el mapa.
+        // · Niveles + "Sin dato": TODOS los de esos niveles, con o sin coordenadas (ALTO + Sin dato = todos los ALTO).
         $condRiesgo = [];
+        $niveles = array_values(array_diff($sel['riesgo'], ['SD']));
+        if (in_array('SD', $sel['riesgo'], true) && $niveles) {
+            $model->where('UPPER(electrodependiente.factor_riesgo) IN (' . implode(',', array_map([$db, 'escape'], $niveles)) . ')', null, false);
+            $sel['riesgo'] = [];
+        }
         foreach ($sel['riesgo'] as $r) {
             // "Sin dato" (como S/D en Salud mental): riesgo sin cargar o sin coordenadas (no están en el mapa)
             $condRiesgo[] = $r === 'SD'
@@ -283,6 +289,8 @@ class ElectrodependienteController extends BaseController
             'efectores'      => model('EfectorModel')->orderBy('nombre', 'ASC')->findAll(),
             'obras_sociales' => model('ObraSocialModel')->orderBy('nombre', 'ASC')->findAll(),
             'diagnosticos'   => model('DiagnosticoModel')->orderBy('nombre', 'ASC')->findAll(),
+            // Filtro por diagnóstico: solo los que tienen pacientes, ordenados por cantidad
+            'diagnosticosOpciones' => FiltroDiagnostico::opciones(\Config\Database::connect()),
             'tipos'          => $this->tipos,
             'factores'       => $this->factoresRiesgo,
             'seguimientos'   => $this->seguimientos,
