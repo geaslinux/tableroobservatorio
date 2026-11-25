@@ -132,7 +132,8 @@ $volverUrl = base_url(route_to('ejesa_views')) . '?tab=' . urlencode(in_array($v
 
         <?php if ($hayMapa):
             // Mismos colores de riesgo que el mapa de Salud mental (PENDIENTE = sin evaluación)
-            $coloresRiesgo = ['ALTO' => '#D96C6C', 'MEDIANO' => '#F2A272', 'BAJO' => '#5BB8A6', 'PENDIENTE' => '#708090'];
+            // Semáforo común: alto rojo, mediano naranja, bajo amarillo (leve), sin evaluar gris. Sin verde.
+            $coloresRiesgo = \App\Libraries\Semaforo::mapa();
             $personasMapa = [];
             $conCoordenadas = 0;
             foreach ($afectados as $p) {

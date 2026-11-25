@@ -19,6 +19,7 @@ class SaludMentalController extends BaseController
     private function leerFiltros(): array
     {
         $estado = $this->request->getGet('estado') ?? 'activo';
+        [$desde, $hasta] = $this->periodo();
 
         return [
             'filtro_efector'   => $this->request->getGet('efector')       ?? '',
@@ -26,7 +27,36 @@ class SaludMentalController extends BaseController
             'filtro_tipo'      => $this->request->getGet('tipo')          ?? '',
             'filtro_factor'    => $this->request->getGet('factor_riesgo') ?? '',
             'filtro_estado'    => in_array($estado, self::ESTADOS, true) ? $estado : 'activo',
+            'filtro_desde'     => $desde,
+            'filtro_hasta'     => $hasta,
         ];
+    }
+
+    // Período de alta en el registro (created_at), igual que el listado de electrodependientes.
+    // Sin parámetros en la URL: año en curso. Vacíos (botón "Todo el padrón"): sin límite.
+    private function periodo(): array
+    {
+        $valida = static function ($v): string {
+            $v = trim((string) $v);
+            if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                return '';
+            }
+
+            return $v;
+        };
+
+        $desde = $this->request->getGet('desde');
+        $hasta = $this->request->getGet('hasta');
+        if ($desde === null && $hasta === null) {
+            return [date('Y') . '-01-01', date('Y') . '-12-31'];
+        }
+        $desde = $valida($desde);
+        $hasta = $valida($hasta);
+        if ($desde !== '' && $hasta !== '' && $desde > $hasta) {
+            [$desde, $hasta] = [$hasta, $desde];
+        }
+
+        return [$desde, $hasta];
     }
 
     // electrodependiente + relaciones, sin los eliminados, con filtros
@@ -47,6 +77,8 @@ class SaludMentalController extends BaseController
                     ->where("COALESCE(electrodependiente.estado_vital, '') <>", 'fallecido');
         }
 
+        if (($filtros['filtro_desde'] ?? '') !== '') $builder->where('electrodependiente.created_at >=', $filtros['filtro_desde'] . ' 00:00:00');
+        if (($filtros['filtro_hasta'] ?? '') !== '') $builder->where('electrodependiente.created_at <=', $filtros['filtro_hasta'] . ' 23:59:59');
         if ($filtros['filtro_efector'] !== '')   $builder->where('electrodependiente.efector_id', $filtros['filtro_efector']);
         if ($filtros['filtro_localidad'] !== '') $builder->where('electrodependiente.localidad_id', $filtros['filtro_localidad']);
         if ($filtros['filtro_tipo'] !== '')      $builder->where('electrodependiente.tipo', $filtros['filtro_tipo']);

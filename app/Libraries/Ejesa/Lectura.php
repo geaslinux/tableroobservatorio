@@ -197,10 +197,12 @@ class Lectura
      */
     public function afectadosDetalle(int $corteId): array
     {
+        // Cambió el domicilio y el punto del mapa es el anterior (migración HistorialDomicilioUbicacion): no se ubica en el mapa
+        $aConfirmar = $this->db->fieldExists('ubicacion_a_confirmar', 'electrodependiente') ? ', p.ubicacion_a_confirmar' : '';
         $personas = $this->db->table('ejesa_corte_afectado a')
             ->select('a.electrodependiente_id, a.riesgo_snapshot, a.nro_servicio_snapshot, a.revision_corte, a.calculado_at,
                       p.paciente, p.dni, p.edad, p.tipo, p.factor_riesgo, p.estado, p.estado_vital, p.nro_servicio,
-                      p.servicio_verificado, p.coordenadas, l.nombre AS localidad, e.nombre AS efector, d.nombre AS diagnostico')
+                      p.servicio_verificado, p.coordenadas, l.nombre AS localidad, e.nombre AS efector, d.nombre AS diagnostico' . $aConfirmar)
             ->join('electrodependiente p', 'p.electrodependiente_id = a.electrodependiente_id', 'left')
             ->join('localidad l', 'l.localidad_id = p.localidad_id', 'left')
             ->join('efector e', 'e.efector_id = p.efector_id', 'left')

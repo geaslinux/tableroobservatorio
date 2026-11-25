@@ -57,6 +57,12 @@
     .hp-tabla tr.hp-grupo .ej-chip { margin-left: 6px; }
     .hp-tabla tbody:first-of-type tr.hp-grupo td { border-top: none; }
     .hp-ficha .hp-cambio { font-size: 13px; }
+    /* Motivo del cambio de domicilio, contacto o ubicación (se carga en sistemabasec) */
+    .hp-motivo { margin-top: 5px; font-size: 11.5px; color: #5b3fbf; max-width: 260px; line-height: 1.4; }
+    .hp-filtro { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+    .hp-filtro button { border: 1px solid #d5dde8; background: #fff; color: #13304d; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .hp-filtro button[aria-pressed="true"] { background: #13304d; border-color: #13304d; color: #fff; }
+    .ej-chip.a-confirmar { background: var(--riesgo-mediano-suave); color: var(--riesgo-mediano-texto); }
     @media (min-width: 768px) {
         .hp-ficha { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
@@ -154,6 +160,12 @@ $legible = static function ($campo, $v) use ($limpio, $nombresCodigo, $quien) {
     return $v;
 };
 
+// Cambios de domicilio, contacto y ubicación (filtro "Domicilio y contacto"): etiqueta del historial o nombre de columna
+$camposDomicilio = ['Domicilio', 'Referencia del domicilio', 'Contacto / Teléfono', 'Teléfono del responsable', 'Coordenadas geográficas',
+    'Localidad', 'Ubicación a confirmar', 'domicilio', 'domicilio_referencia', 'contacto', 'coordenadas', 'localidad_id', 'ubicacion_a_confirmar'];
+$esDomicilio = static fn ($h) => in_array($limpio($h['campo_modificado']), $camposDomicilio, true);
+$cantDomicilio = count(array_filter($historialPaciente, $esDomicilio));
+
 // Las altas del paciente ("Alta desde Excel provincial", etc.) no son cambios de campo
 $esAlta    = static fn ($h) => str_starts_with($limpio($h['campo_modificado']), 'Alta');
 $cantAltas  = count(array_filter($historialPaciente, $esAlta));
@@ -214,6 +226,9 @@ if (str_starts_with($anterior, $urlEjesa)) {
                 <span class="ej-chip claro">#<?= (int) $get($paciente, 'electrodependiente_id') ?></span>
                 <span class="ej-chip <?= $riesgo ?>">Riesgo <?= $riesgo === 'PENDIENTE' ? 'sin dato' : $riesgo ?></span>
                 <span class="ej-chip <?= $estado === 'Activo' ? 'ok' : 'neutro' ?>"><?= esc($estado) ?></span>
+                <?php if ((int) $get($paciente, 'ubicacion_a_confirmar') === 1): ?>
+                    <span class="ej-chip a-confirmar" title="Cambió el domicilio y el punto del mapa es el anterior: los cortes y el SAME no usan esta ubicación hasta corregirla"><i class="fas fa-triangle-exclamation"></i> Ubicación a confirmar</span>
+                <?php endif; ?>
             </div>
         </div>
         <span class="ej-datos-al"><i class="fas fa-lock"></i> Solo consulta</span>
@@ -272,8 +287,14 @@ if (str_starts_with($anterior, $urlEjesa)) {
                 <?php if (empty($historialPaciente)): ?>
                     <p class="ej-vacio">Sin cambios registrados en los datos del paciente.</p>
                 <?php else: ?>
+                <?php if ($cantDomicilio): ?>
+                <div class="hp-filtro" role="group" aria-label="Filtrar cambios">
+                    <button type="button" data-hp-filtro="todos" aria-pressed="true">Todos</button>
+                    <button type="button" data-hp-filtro="domicilio" aria-pressed="false"><i class="fas fa-house"></i> Domicilio y contacto (<?= $cantDomicilio ?>)</button>
+                </div>
+                <?php endif; ?>
                 <div class="ej-tabla-wrap">
-                <table class="ej-tabla tarjetas hp-tabla">
+                <table class="ej-tabla tarjetas hp-tabla" id="tablaHistorialPaciente">
                     <thead><tr><th style="width:240px;">Campo</th><th>Cambio</th></tr></thead>
                     <?php foreach ($grupos as $g): ?>
                     <tbody>
@@ -308,8 +329,9 @@ if (str_starts_with($anterior, $urlEjesa)) {
                             </td>
                         </tr>
                         <?php continue; endif; ?>
-                        <tr>
-                            <td data-label="Campo"><span class="ej-chip hp-campo"><?= esc($nombreCampo($campo)) ?></span></td>
+                        <tr data-grupo="<?= $esDomicilio($h) ? 'domicilio' : 'otros' ?>">
+                            <td data-label="Campo"><span class="ej-chip hp-campo"><?= esc($nombreCampo($campo)) ?></span>
+                                <?php if (!empty($h['motivo'])): ?><div class="hp-motivo"><i class="fas fa-comment-dots"></i> <?= esc(\App\Libraries\HistorialPaciente::etiquetaMotivo($h['motivo'])) ?><?= !empty($h['motivo_nota']) ? ': ' . esc($h['motivo_nota']) : '' ?></div><?php endif; ?></td>
                             <td data-label="Cambio">
                                 <div class="hp-cambio">
                                     <?= $valor($legible($campo, $h['valor_anterior']), 'hp-antes') ?>
@@ -392,5 +414,27 @@ if (str_starts_with($anterior, $urlEjesa)) {
         <p class="ej-leyenda"><i class="fas fa-info-circle"></i> Registro de auditoría de solo lectura. "Sistema / importación" indica cambios hechos por una carga masiva (por ejemplo, el Excel provincial) y no por un usuario.</p>
     </div>
 </div>
+
+<script>
+(function () {
+    // Filtro del historial: todos los cambios o solo domicilio, contacto y ubicación.
+    // Oculta también el encabezado de cada guardado que se queda sin filas visibles.
+    var botones = document.querySelectorAll('[data-hp-filtro]');
+    botones.forEach(function (b) {
+        b.addEventListener('click', function () {
+            var soloDomicilio = b.dataset.hpFiltro === 'domicilio';
+            botones.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+            document.querySelectorAll('#tablaHistorialPaciente tbody').forEach(function (grupo) {
+                var visibles = 0;
+                grupo.querySelectorAll('tr:not(.hp-grupo)').forEach(function (tr) {
+                    tr.hidden = soloDomicilio && tr.dataset.grupo !== 'domicilio';
+                    if (!tr.hidden) visibles++;
+                });
+                grupo.hidden = visibles === 0;
+            });
+        });
+    });
+})();
+</script>
 
 <?= $this->endSection() ?>

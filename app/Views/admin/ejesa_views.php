@@ -71,7 +71,8 @@ $leyenda = '<p class="ej-leyenda"><i class="fas fa-info-circle"></i> Afectados <
     . 'No existe "inicio real": las horas se cuentan desde el inicio programado.</p>';
 
 $datosAl       = 'Datos al ' . Calculo::fecha($ahora);
-$coloresRiesgo = ['ALTO' => '#D96C6C', 'MEDIANO' => '#E9B949', 'BAJO' => '#5BB8A6', 'PENDIENTE' => '#9AA5B5'];
+// Semáforo común: alto rojo, mediano naranja, bajo amarillo (leve), sin evaluar gris. Sin verde.
+$coloresRiesgo = \App\Libraries\Semaforo::mapa();
 $periodoTxt    = date('d/m/Y', strtotime($f['desde'])) . ' al ' . date('d/m/Y', strtotime($f['hasta']));
 
 // Períodos rápidos (hora de Jujuy): se marca el que coincide con el filtro aplicado
@@ -107,8 +108,6 @@ foreach ($localidades ?? [] as $l) {
     </div>
 
     <div class="ej-panel-body">
-
-        <?= view('_messages') ?>
 
         <div class="ej-toolbar">
             <a href="<?= base_url(route_to('saludmental_views')); ?>" class="bl-btn ghost"><i class="fas fa-arrow-left"></i> Volver</a>
@@ -234,10 +233,11 @@ foreach ($localidades ?? [] as $l) {
             </div>
         </form>
 
-        <!-- Filtros aplicados: cada uno se quita con un clic -->
+        <!-- Filtros aplicados: siempre se ve el período (el de por defecto, "Este mes", sin ×: quitarlo
+             vuelve al mismo); los demás se quitan con un clic -->
         <?php
         $activos = [];
-        if (!$esPeriodoDefecto) $activos[] = ['Período ' . $periodoTxt, $url([], ['desde', 'hasta'])];
+        $activos[] = ['Período: ' . $periodoTxt . ($esPeriodoDefecto ? ' (este mes)' : ''), $esPeriodoDefecto ? null : $url([], ['desde', 'hasta'])];
         if ($f['localidad'])    $activos[] = ['Localidad: ' . ($nombreLocalidad ?: '#' . $f['localidad']), $url([], ['localidad'])];
         if ($f['estado'])       $activos[] = ['Estado: ' . Calculo::ESTADOS_VISIBLES[$f['estado']], $url([], ['estado'])];
         if ($f['usuario']) {
@@ -253,7 +253,11 @@ foreach ($localidades ?? [] as $l) {
             <div class="ej-activos" aria-label="Filtros aplicados">
                 <span><i class="fas fa-filter"></i> Filtros aplicados:</span>
                 <?php foreach ($activos as [$texto, $href]): ?>
-                    <a class="ej-activo" href="<?= $href ?>" data-quitar title="Quitar este filtro"><?= esc($texto) ?> <span><i class="fas fa-times"></i></span></a>
+                    <?php if ($href === null): ?>
+                        <span class="ej-activo ej-activo-fijo" title="Período por defecto: se cambia con los atajos o las fechas"><?= esc($texto) ?></span>
+                    <?php else: ?>
+                        <a class="ej-activo" href="<?= $href ?>" data-quitar title="Quitar este filtro"><?= esc($texto) ?> <span><i class="fas fa-times"></i></span></a>
+                    <?php endif; ?>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
@@ -809,17 +813,23 @@ foreach ($localidades ?? [] as $l) {
 
             <div class="ej-bloque">
                 <div class="ej-bloque-titulo"><span><i class="fas fa-list"></i> Detalle de consultas (más nuevas primero)</span><span class="ej-chip neutro">Nº de servicio enmascarado</span></div>
-                <div class="ej-tabla-wrap"><table class="ej-tabla tarjetas">
-                    <thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Cómo</th><th>Resultado</th><th class="num">Personas</th><th>Servicio</th><th>Corte</th><th>IP</th></tr></thead>
-                    <tbody><?php foreach ($consultas as $q): ?><tr class="<?= in_array($q['resultado'], ['DENEGADA', 'ERROR'], true) ? 'destacado' : '' ?>">
+                <!-- Anchos fijos por columna (escritorio) para que todas las filas queden alineadas; "—" en gris
+                     cuando no hay dato; corte = número + referencia corta (completa al pasar el mouse) -->
+                <div class="ej-tabla-wrap"><table class="ej-tabla tarjetas ej-tabla-aud">
+                    <colgroup><col class="c-fecha"><col class="c-usuario"><col class="c-como"><col class="c-resultado"><col class="c-personas"><col class="c-servicio"><col class="c-corte"><col class="c-ip"></colgroup>
+                    <thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Cómo</th><th>Resultado</th><th class="centro">Personas</th><th>Servicio</th><th>Corte</th><th>IP</th></tr></thead>
+                    <tbody><?php foreach ($consultas as $q):
+                        $sinDato = '<span class="ej-sin-dato">—</span>';
+                        $servicio = Calculo::servicio($q['nro_servicio_consultado']);
+                    ?><tr class="<?= in_array($q['resultado'], ['DENEGADA', 'ERROR'], true) ? 'destacado' : '' ?>">
                         <td class="ej-td-titulo" data-label="Fecha"><?= esc(Calculo::fecha(Calculo::utcALocal($q['consultado_at']))) ?></td>
                         <td data-label="Usuario"><?= esc($q['usuario_nombre_snapshot'] ?: ('#' . $q['usuario_id'])) ?><?= $q['perfil_snapshot'] ? ' <small>(' . esc($q['perfil_snapshot']) . ')</small>' : '' ?></td>
                         <td data-label="Cómo"><?= esc($modalidades[$q['modalidad']] ?? $q['modalidad']) ?></td>
                         <td data-label="Resultado"><span class="ej-chip <?= $q['resultado'] === 'CON_RESULTADOS' ? 'ok' : (in_array($q['resultado'], ['DENEGADA', 'ERROR'], true) ? 'mal' : 'neutro') ?>"><?= esc($resultados[$q['resultado']] ?? $q['resultado']) ?></span></td>
-                        <td data-label="Personas" class="num"><?= (int) $q['cantidad_personas'] ?></td>
-                        <td data-label="Servicio"><?= esc(Calculo::servicio($q['nro_servicio_consultado'])) ?></td>
-                        <td data-label="Corte"><?= $q['corte_id'] ? '<a href="' . $urlCorte($q['corte_id'], 'auditoria') . '">#' . (int) $q['corte_id'] . ($q['corte_referencia'] ? ' ' . esc($q['corte_referencia']) : '') . '</a>' : '—' ?></td>
-                        <td data-label="IP"><?= esc($q['ip'] ?: '—') ?></td>
+                        <td data-label="Personas" class="centro ej-num"><?= (int) $q['cantidad_personas'] ?></td>
+                        <td data-label="Servicio" class="ej-num"><?= $servicio !== '' && $servicio !== '—' ? esc($servicio) : $sinDato ?></td>
+                        <td data-label="Corte"><?php if ($q['corte_id']): ?><a class="ej-aud-corte" href="<?= $urlCorte($q['corte_id'], 'auditoria') ?>" title="<?= esc('Corte #' . (int) $q['corte_id'] . ($q['corte_referencia'] ? ' · ' . $q['corte_referencia'] : ''), 'attr') ?>"><strong>#<?= (int) $q['corte_id'] ?></strong><?= $q['corte_referencia'] ? ' <small>' . esc($q['corte_referencia']) . '</small>' : '' ?></a><?php else: ?><?= $sinDato ?><?php endif; ?></td>
+                        <td data-label="IP" class="ej-num ej-ip"><?= $q['ip'] ? esc($q['ip']) : $sinDato ?></td>
                     </tr><?php endforeach; ?>
                     <?php if (!$consultas): ?><tr><td colspan="8" class="ej-vacio">Sin consultas para estos filtros.</td></tr><?php endif; ?></tbody>
                 </table></div>

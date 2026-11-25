@@ -16,6 +16,9 @@ class ElectrodependienteHistorialModel extends Model
         'valor_nuevo',
         'modificado_por',
         'created_at',
+        // Motivo del cambio de domicilio, contacto o ubicación (migración HistorialDomicilioUbicacion, se carga en sistemabasec)
+        'motivo',
+        'motivo_nota',
     ];
 
     protected $useTimestamps = false;

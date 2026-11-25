@@ -15,9 +15,49 @@ class ElectrodependienteController extends BaseController
     private $cudOpciones    = ['SI', 'NO'];
     private $tiemposUso     = ['parcial', 'permanente'];
 
+    // ─── Período por defecto: año en curso ─────────────────────────────────
+    // Desde / hasta filtran por la fecha de alta en el registro (created_at).
+    // Sin parámetros en la URL se usa el año en curso; si llegan vacíos (botón "Todo el padrón") no se limita.
+    private function periodo(): array
+    {
+        $valida = static function ($v): string {
+            $v = trim((string) $v);
+            if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                return '';
+            }
+
+            return $v;
+        };
+
+        $desde = $this->request->getGet('desde');
+        $hasta = $this->request->getGet('hasta');
+        if ($desde === null && $hasta === null) {
+            return [date('Y') . '-01-01', date('Y') . '-12-31'];
+        }
+        $desde = $valida($desde);
+        $hasta = $valida($hasta);
+        if ($desde !== '' && $hasta !== '' && $desde > $hasta) {
+            [$desde, $hasta] = [$hasta, $desde];
+        }
+
+        return [$desde, $hasta];
+    }
+
+    // Estado por defecto: activo. "estado=" vacío (o "todos") muestra todos.
+    private function estadoElegido(): string
+    {
+        $estado = $this->request->getGet('estado');
+        if ($estado === null) {
+            return 'activo';
+        }
+
+        return in_array($estado, ['activo', 'desactivado', 'fallecido'], true) ? $estado : '';
+    }
+
     // ─── Filtros ─────────────────────────────────────────────────────────
     // $conBuscar = false: el mapa recibe a todos y filtra el texto del buscador en el navegador
-    private function aplicarFiltros($model, bool $conBuscar = true)
+    // $omitir: filtros que no se aplican (para contar cada botón de la leyenda: ['estado'] o ['factor_riesgo'])
+    private function aplicarFiltros($model, bool $conBuscar = true, array $omitir = [])
     {
         $filtro_tipo        = $this->request->getGet('tipo')          ?? '';
         $filtro_localidad   = $this->request->getGet('localidad')     ?? '';
@@ -27,15 +67,21 @@ class ElectrodependienteController extends BaseController
         $filtro_factor      = $this->request->getGet('factor_riesgo') ?? '';
         $filtro_seguimiento = $this->request->getGet('seguimiento')   ?? '';
         $filtro_cud         = $this->request->getGet('cud')           ?? '';
-        $filtro_estado      = $this->request->getGet('estado')        ?? '';
+        $filtro_estado      = $this->estadoElegido();
         $filtro_buscar      = $this->request->getGet('buscar')        ?? '';
+        [$filtro_desde, $filtro_hasta] = $this->periodo();
+
+        if ($filtro_desde !== '') $model->where('electrodependiente.created_at >=', $filtro_desde . ' 00:00:00');
+        if ($filtro_hasta !== '') $model->where('electrodependiente.created_at <=', $filtro_hasta . ' 23:59:59');
 
         if ($filtro_tipo)        $model->where('electrodependiente.tipo',           $filtro_tipo);
         if ($filtro_localidad)   $model->where('electrodependiente.localidad_id',   $filtro_localidad);
         if ($filtro_efector)     $model->where('electrodependiente.efector_id',     $filtro_efector);
         if ($filtro_obra_social) $model->where('electrodependiente.obra_social_id', $filtro_obra_social);
         if ($filtro_diagnostico) $model->where('electrodependiente.diagnostico_id', $filtro_diagnostico);
-        if ($filtro_factor === 'SIN_DATO') {
+        if (in_array('factor_riesgo', $omitir, true)) {
+            // Conteo de la leyenda de riesgo: no se filtra por riesgo
+        } elseif ($filtro_factor === 'SIN_DATO') {
             // Sin riesgo cargado: vacío o con un valor que no es ALTO, MEDIANO ni BAJO (igual que el mapa)
             $model->where("(electrodependiente.factor_riesgo IS NULL OR UPPER(electrodependiente.factor_riesgo) NOT IN ('ALTO','MEDIANO','BAJO'))", null, false);
         } elseif ($filtro_factor) {
@@ -51,9 +97,10 @@ class ElectrodependienteController extends BaseController
 
         // Estado: igual que las tarjetas de arriba y la leyenda del mapa, un fallecido cuenta solo como
         // fallecido (aunque también esté activo o desactivado), así Activo + Desactivado + Fallecido = total
-        $filtro_estado = in_array($filtro_estado, ['activo', 'desactivado', 'fallecido'], true) ? $filtro_estado : '';
         $model->whereIn('electrodependiente.estado', ['activo', 'desactivado']);
-        if ($filtro_estado === 'fallecido') {
+        if (in_array('estado', $omitir, true)) {
+            // Conteo de la leyenda de estado: no se filtra por estado
+        } elseif ($filtro_estado === 'fallecido') {
             $model->where('electrodependiente.estado_vital', 'fallecido');
         } elseif ($filtro_estado !== '') {
             $model->where('electrodependiente.estado', $filtro_estado)
@@ -63,7 +110,8 @@ class ElectrodependienteController extends BaseController
         return compact(
             'filtro_tipo', 'filtro_localidad', 'filtro_efector',
             'filtro_obra_social', 'filtro_diagnostico', 'filtro_factor',
-            'filtro_seguimiento', 'filtro_cud', 'filtro_estado', 'filtro_buscar'
+            'filtro_seguimiento', 'filtro_cud', 'filtro_estado', 'filtro_buscar',
+            'filtro_desde', 'filtro_hasta'
         );
     }
 
@@ -88,22 +136,17 @@ class ElectrodependienteController extends BaseController
     private function aplicarSeleccionMapa($model, array $sel): void
     {
         $db = \Config\Database::connect();
+        // Los botones elegidos se suman (vale cualquiera). Ej.: ALTO + Sin dato = los ALTO del mapa más
+        // los que no están en el mapa (sin coordenadas o sin riesgo); con el filtro Riesgo ALTO de arriba,
+        // eso da todos los ALTO.
         $condRiesgo = [];
-        // "Sin dato" junto con niveles (ALTO, MEDIANO, BAJO): esos niveles dentro de los que no tienen
-        // coordenadas. Ej.: Sin dato + ALTO = riesgo alto sin ubicación en el mapa.
-        $niveles = array_values(array_diff($sel['riesgo'], ['SD']));
-        if (in_array('SD', $sel['riesgo'], true) && $niveles) {
-            $model->where("TRIM(COALESCE(electrodependiente.coordenadas, '')) = ''", null, false)
-                  ->where('UPPER(electrodependiente.factor_riesgo) IN (' . implode(',', array_map([$db, 'escape'], $niveles)) . ')', null, false);
-            $sel['riesgo'] = [];
-        }
         foreach ($sel['riesgo'] as $r) {
             // "Sin dato" (como S/D en Salud mental): riesgo sin cargar o sin coordenadas (no están en el mapa)
             $condRiesgo[] = $r === 'SD'
                 ? "(electrodependiente.factor_riesgo IS NULL OR UPPER(electrodependiente.factor_riesgo) NOT IN ('ALTO','MEDIANO','BAJO')"
                   . " OR TRIM(COALESCE(electrodependiente.coordenadas, '')) = '')"
-                // Un nivel solo (sin "Sin dato"): los de ese riesgo que están en el mapa (con coordenadas),
-                // igual que el número del botón. Los que no tienen coordenadas se ven con Sin dato + nivel.
+                // Un nivel: los de ese riesgo que están en el mapa (con coordenadas), igual que el número
+                // del botón. Los que no tienen coordenadas se suman eligiendo también "Sin dato".
                 : '(UPPER(electrodependiente.factor_riesgo) = ' . $db->escape($r) . " AND TRIM(COALESCE(electrodependiente.coordenadas, '')) <> '')";
         }
         if ($condRiesgo) {
@@ -172,6 +215,27 @@ class ElectrodependienteController extends BaseController
                 SUM(CASE WHEN electrodependiente.coordenadas IS NOT NULL AND electrodependiente.coordenadas <> '' THEN 1 ELSE 0 END) AS con_ubicacion", false)
             ->get()->getRowArray() ?: [];
 
+        // ── Cantidades de la leyenda (con todos los filtros menos el de su propio grupo) ──
+        // Estado: activos, desactivados y fallecidos (un fallecido cuenta solo como fallecido)
+        $modeloEstado = new \App\Models\ElectrodependienteModel();
+        $this->aplicarFiltros($modeloEstado, true, ['estado']);
+        $this->aplicarSeleccionMapa($modeloEstado, $mapaSel);
+        $conteoEstado = $modeloEstado->select("
+                SUM(CASE WHEN electrodependiente.estado = 'activo' AND COALESCE(electrodependiente.estado_vital, '') <> 'fallecido' THEN 1 ELSE 0 END) AS activo,
+                SUM(CASE WHEN electrodependiente.estado <> 'activo' AND COALESCE(electrodependiente.estado_vital, '') <> 'fallecido' THEN 1 ELSE 0 END) AS desactivado,
+                SUM(CASE WHEN electrodependiente.estado_vital = 'fallecido' THEN 1 ELSE 0 END) AS fallecido", false)
+            ->get()->getRowArray() ?: [];
+        // Riesgo: ALTO, MEDIANO, BAJO y sin dato (igual criterio que el filtro SIN_DATO)
+        $modeloRiesgo = new \App\Models\ElectrodependienteModel();
+        $this->aplicarFiltros($modeloRiesgo, true, ['factor_riesgo']);
+        $this->aplicarSeleccionMapa($modeloRiesgo, $mapaSel);
+        $conteoRiesgo = $modeloRiesgo->select("
+                SUM(CASE WHEN UPPER(electrodependiente.factor_riesgo) = 'ALTO' THEN 1 ELSE 0 END) AS ALTO,
+                SUM(CASE WHEN UPPER(electrodependiente.factor_riesgo) = 'MEDIANO' THEN 1 ELSE 0 END) AS MEDIANO,
+                SUM(CASE WHEN UPPER(electrodependiente.factor_riesgo) = 'BAJO' THEN 1 ELSE 0 END) AS BAJO,
+                SUM(CASE WHEN electrodependiente.factor_riesgo IS NULL OR UPPER(electrodependiente.factor_riesgo) NOT IN ('ALTO','MEDIANO','BAJO') THEN 1 ELSE 0 END) AS SIN_DATO", false)
+            ->get()->getRowArray() ?: [];
+
         // ── Mapa: todos los pacientes que cumplen los filtros (no solo la página). Los que tienen
         // coordenadas van como pin; los demás solo como tarjeta, con "Sin dato" en la leyenda ──
         $modeloMapa = (new \App\Models\ElectrodependienteModel())->conRelaciones();
@@ -227,6 +291,8 @@ class ElectrodependienteController extends BaseController
             'modificadas'    => $modificadas,
             'ultimaVista'    => $ultimaVista,
             'kpis'           => array_map('intval', $kpis),
+            'conteoEstado'   => array_map('intval', $conteoEstado),
+            'conteoRiesgo'   => array_map('intval', $conteoRiesgo),
             'pacientesMapa'  => $pacientesMapa,
             'mapaSel'        => $mapaSel,
             'totalMapa'      => $totalMapa,
@@ -693,6 +759,7 @@ class ElectrodependienteController extends BaseController
             model('EquipamientoHistorialModel')
                 ->where('electrodependiente_id', $id)
                 ->orderBy('created_at', 'DESC')
+                ->orderBy('historial_id', 'DESC')
                 ->findAll()
         );
 
