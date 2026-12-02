@@ -14,11 +14,13 @@ class CapacidadCamasController extends BaseController
     private function aplicarFiltros($model)
     {
         $filtro_efector = $this->request->getGet('efector_id') ?? '';
-        $filtro_tipo    = $this->request->getGet('tipo')       ?? '';
+        // Tipo puede venir varios (pastillas del panel de Internación)
+        $tipos          = filtro_lista('tipo');
+        $filtro_tipo    = count($tipos) === 1 ? $tipos[0] : '';
         $filtro_region  = $this->request->getGet('region')     ?? '';
 
         if ($filtro_efector) $model->where('capacidad_camas.efector_id', $filtro_efector);
-        if ($filtro_tipo)    $model->where('capacidad_camas.tipo', $filtro_tipo);
+        aplicar_filtro_lista($model, 'capacidad_camas.tipo', $tipos);
         if ($filtro_region)  $model->where('efector.region', $filtro_region);
 
         return compact('filtro_efector', 'filtro_tipo', 'filtro_region');

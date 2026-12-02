@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Libraries\FiltroDiagnostico;
 
 /**
  * Panel de Salud mental: pacientes electrodependientes.
@@ -19,14 +20,45 @@ class SaludMentalController extends BaseController
     private function leerFiltros(): array
     {
         $estado = $this->request->getGet('estado') ?? 'activo';
+        [$desde, $hasta] = $this->periodo();
 
         return [
             'filtro_efector'   => $this->request->getGet('efector')       ?? '',
             'filtro_localidad' => $this->request->getGet('localidad')     ?? '',
             'filtro_tipo'      => $this->request->getGet('tipo')          ?? '',
             'filtro_factor'    => $this->request->getGet('factor_riesgo') ?? '',
+            'filtro_diagnostico' => FiltroDiagnostico::valor($this->request->getGet('diagnostico')),
             'filtro_estado'    => in_array($estado, self::ESTADOS, true) ? $estado : 'activo',
+            'filtro_desde'     => $desde,
+            'filtro_hasta'     => $hasta,
         ];
+    }
+
+    // Período de alta en el registro (created_at), igual que el listado de electrodependientes.
+    // Sin parámetros en la URL: año en curso. Vacíos (botón "Todo el padrón"): sin límite.
+    private function periodo(): array
+    {
+        $valida = static function ($v): string {
+            $v = trim((string) $v);
+            if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                return '';
+            }
+
+            return $v;
+        };
+
+        $desde = $this->request->getGet('desde');
+        $hasta = $this->request->getGet('hasta');
+        if ($desde === null && $hasta === null) {
+            return [date('Y') . '-01-01', date('Y') . '-12-31'];
+        }
+        $desde = $valida($desde);
+        $hasta = $valida($hasta);
+        if ($desde !== '' && $hasta !== '' && $desde > $hasta) {
+            [$desde, $hasta] = [$hasta, $desde];
+        }
+
+        return [$desde, $hasta];
     }
 
     // electrodependiente + relaciones, sin los eliminados, con filtros
@@ -47,10 +79,14 @@ class SaludMentalController extends BaseController
                     ->where("COALESCE(electrodependiente.estado_vital, '') <>", 'fallecido');
         }
 
+        if (($filtros['filtro_desde'] ?? '') !== '') $builder->where('electrodependiente.created_at >=', $filtros['filtro_desde'] . ' 00:00:00');
+        if (($filtros['filtro_hasta'] ?? '') !== '') $builder->where('electrodependiente.created_at <=', $filtros['filtro_hasta'] . ' 23:59:59');
         if ($filtros['filtro_efector'] !== '')   $builder->where('electrodependiente.efector_id', $filtros['filtro_efector']);
         if ($filtros['filtro_localidad'] !== '') $builder->where('electrodependiente.localidad_id', $filtros['filtro_localidad']);
         if ($filtros['filtro_tipo'] !== '')      $builder->where('electrodependiente.tipo', $filtros['filtro_tipo']);
         if ($filtros['filtro_factor'] !== '')    $builder->where('electrodependiente.factor_riesgo', $filtros['filtro_factor']);
+        // Diagnóstico: principal o cualquiera de los del paciente; "SIN" = sin diagnóstico cargado
+        if ($cond = FiltroDiagnostico::condicion($filtros['filtro_diagnostico'] ?? '', $db)) $builder->where($cond, null, false);
 
         return $builder;
     }
@@ -108,14 +144,18 @@ class SaludMentalController extends BaseController
         $kpi = array_map('intval', $kpi ?? []);
 
         // ══ PERFIL DE PACIENTES ═════════════════════════════════════════
-        $porDiagnostico = $this->builder($db, $filtros)
+        // Sin el filtro de diagnóstico: la tabla y el gráfico siguen mostrando todos los diagnósticos
+        // (el elegido se resalta y cada fila / barra aplica su filtro). "id" vacío = sin diagnóstico.
+        $porDiagnostico = $this->builder($db, ['filtro_diagnostico' => ''] + $filtros)
             ->select("
+                d.diagnostico_id                                AS id,
                 COALESCE(d.nombre, 'SIN DIAGNÓSTICO') AS diagnostico,
                 COUNT(*)                                        AS pacientes,
                 SUM(electrodependiente.factor_riesgo = 'ALTO')  AS alto,
+                SUM(electrodependiente.tipo = 'ADULTO')         AS adultos,
                 SUM(electrodependiente.tipo <> 'ADULTO')        AS ninos
             ", false)
-            ->groupBy('electrodependiente.diagnostico_id, d.nombre')
+            ->groupBy('d.diagnostico_id, d.nombre')
             ->orderBy('pacientes', 'DESC')
             ->get()->getResultArray();
 
@@ -224,6 +264,7 @@ class SaludMentalController extends BaseController
         return view('admin/saludmental_views', array_merge($filtros, [
             'tab'            => $tab,
             'efectores'      => $efectores,
+            'diagnosticosOpciones' => FiltroDiagnostico::opciones($db),
             'localidades'    => $localidades,
             'kpi'            => $kpi,
             'porDiagnostico' => $porDiagnostico,

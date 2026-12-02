@@ -35,22 +35,6 @@
     .gq-breadcrumb a:hover { color: var(--teal); }
     .gq-breadcrumb strong { color: var(--text-main); font-weight: 600; }
 
-    .gq-kpi-cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-    .gq-kpi-card {
-        background: var(--white); border-radius: 12px; border: 0.5px solid var(--border);
-        padding: 12px 14px 14px; min-width: 170px; text-align: center; flex: 1 1 170px;
-    }
-    .gq-kpi-card-label {
-        display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
-        padding: 4px 12px; border-radius: 14px; margin-bottom: 8px;
-        background: var(--teal); color: #fff; white-space: nowrap;
-    }
-    .gq-kpi-card.is-navy .gq-kpi-card-label { background: var(--navy); }
-    .gq-kpi-card-value {
-        background: #ececec; border-radius: 8px; padding: 9px 0;
-        font-size: 19px; font-weight: 700; color: var(--teal);
-    }
-    .gq-kpi-card.is-navy .gq-kpi-card-value { color: var(--navy); }
 
     .gq-panel { background: var(--white); border-radius: 12px; border: 0.5px solid var(--border); overflow: hidden; margin-bottom: 16px; }
     .gq-panel-header {
@@ -130,20 +114,11 @@
     </div>
 
     <!-- KPI CARDS -->
-    <div class="gq-kpi-cards">
-        <div class="gq-kpi-card">
-            <span class="gq-kpi-card-label">CIRUGÍAS URGENCIA</span>
-            <div class="gq-kpi-card-value"><?= number_format($totalUrgencia, 0, ',', '.') ?></div>
-        </div>
-        <div class="gq-kpi-card">
-            <span class="gq-kpi-card-label">CIRUGÍAS PROGRAMADAS</span>
-            <div class="gq-kpi-card-value"><?= number_format($totalProgramadas, 0, ',', '.') ?></div>
-        </div>
-        <div class="gq-kpi-card is-navy">
-            <span class="gq-kpi-card-label">TOTAL GENERAL</span>
-            <div class="gq-kpi-card-value"><?= number_format($totalGeneral, 0, ',', '.') ?></div>
-        </div>
-    </div>
+    <?= view('partials/kpi_cards', ['tarjetas' => [
+        ['label' => 'Cirugías urgencia', 'valor' => $totalUrgencia, 'icono' => 'fa-ambulance', 'color' => 'red'],
+        ['label' => 'Cirugías programadas', 'valor' => $totalProgramadas, 'icono' => 'fa-calendar-check', 'color' => 'teal'],
+        ['label' => 'Total general', 'valor' => $totalGeneral, 'icono' => 'fa-procedures', 'color' => 'navy'],
+    ]]) ?>
 
     <!-- PANEL PRINCIPAL -->
     <div class="gq-panel">

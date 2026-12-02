@@ -237,8 +237,10 @@
                 <i class="fas fa-arrow-left"></i> Volver
             </a>
             <a href="<?= base_url(route_to('identificacion_export')); ?>?<?= http_build_query([
-                'ejercicio'    => $filtro_ejercicio,
+                // Sin ejercicio elegido ("Todos") se envía vacío: el Excel no aplica el último ejercicio por defecto
+                'ejercicio'    => $filtro_ejercicio ?: '',
                 'departamento' => $filtro_departamento,
+                'paciente'     => $filtro_paciente,
                 'estado'       => $filtro_estado,
             ]) ?>" class="bl-btn green">
                 <i class="fas fa-file-excel"></i> Descargar Excel
@@ -252,33 +254,20 @@
                 <!-- EJERCICIO -->
                 <div class="at-filtro-group">
                     <span class="at-filtro-label">Ejercicio</span>
-                    <select name="ejercicio" class="at-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($ejercicios as $ej): ?>
-                            <option value="<?= $ej ?>" <?= $filtro_ejercicio == $ej ? 'selected' : '' ?>><?= $ej ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <!-- Selección múltiple: es el mismo filtro que las pastillas. Sin elegir nada se ve el último ejercicio -->
+                    <?= select_lista('ejercicio', array_map(static fn ($e) => ['valor' => $e], $ejercicios), $filtro_ejercicio, 'at-filtro-select', 'Todos', true) ?>
                 </div>
 
                 <!-- DEPARTAMENTO -->
                 <div class="at-filtro-group">
                     <span class="at-filtro-label">Departamento</span>
-                    <select name="departamento" class="at-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($departamentos as $d): ?>
-                            <option value="<?= $d ?>" <?= $filtro_departamento == $d ? 'selected' : '' ?>><?= $d ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('departamento', array_map(static fn ($d) => ['valor' => $d], $departamentos), $filtro_departamento, 'at-filtro-select') ?>
                 </div>
 
                 <!-- PACIENTE -->
                 <div class="at-filtro-group">
                     <span class="at-filtro-label">Paciente</span>
-                    <select name="paciente" class="at-filtro-select">
-                        <option value="">Todos</option>
-                        <option value="adulto" <?= $filtro_paciente == 'adulto' ? 'selected' : '' ?>>Adulto</option>
-                        <option value="pediatrico" <?= $filtro_paciente == 'pediatrico' ? 'selected' : '' ?>>Pediatrico</option>
-                    </select>
+                    <?= select_lista('paciente', [['valor' => 'adulto', 'texto' => 'Adulto'], ['valor' => 'pediatrico', 'texto' => 'Pediátrico']], $filtro_paciente, 'at-filtro-select') ?>
                 </div>
 
                 <!-- ESTADO — toggle -->
@@ -314,7 +303,8 @@
 
         <!-- ── TARJETAS KPI ── -->
         <div class="at-kpi-cards">
-            <?php if ($filtro_paciente === 'adulto' || !$filtro_paciente): ?>
+            <?php $soloPaciente = count($filtro_paciente) === 1 ? $filtro_paciente[0] : ''; ?>
+            <?php if ($soloPaciente === 'adulto' || !$soloPaciente): ?>
             <div class="at-kpi-card kpi-teal">
                 <div class="at-kpi-icon"><i class="fas fa-user-tie"></i></div>
                 <div class="at-kpi-content">
@@ -324,7 +314,7 @@
             </div>
             <?php endif; ?>
 
-            <?php if ($filtro_paciente === 'pediatrico' || !$filtro_paciente): ?>
+            <?php if ($soloPaciente === 'pediatrico' || !$soloPaciente): ?>
             <div class="at-kpi-card kpi-blue">
                 <div class="at-kpi-icon"><i class="fas fa-child"></i></div>
                 <div class="at-kpi-content">
@@ -351,6 +341,7 @@
             </div>
         </div>
 
+
         <!-- ── PANEL ESTADÍSTICAS (abierto por defecto) ── -->
         <div class="at-panel at-stats-panel" id="statsPanel">
             <div class="at-stats-header">
@@ -360,15 +351,16 @@
                 </button>
             </div>
             <div id="statsBody">
-                <div class="at-stats-body">
+                <!-- pg-layout: tabla 40% / gráficos 60% (public/css/panel-graficos.css) -->
+                <div class="at-stats-body pg-layout">
                     <!-- Tabla detalle -->
                     <div class="at-stats-table-wrap">
                         <div class="at-chart-title" style="text-align:left;">Total por departamento / ejercicio</div>
                         <?php 
                             // Condición dinámica: hay departamento seleccionado y paciente en "Todos"
-                            $mostrarDesgloseTipo = (!empty($filtro_departamento) && empty($filtro_paciente));
+                            $mostrarDesgloseTipo = (count($filtro_departamento) === 1 && $soloPaciente === '');
                         ?>
-                        <table class="at-stats-table">
+                        <table class="at-stats-table" id="tablaStats" data-pg-paginar="10">
                             <thead>
                                 <tr>
                                     <th>Departamento</th>
@@ -411,18 +403,33 @@
                         </table>
                     </div>
 
-                    <!-- Gráficos apilados: barras arriba, dona abajo -->
-                    <div class="at-stats-graficos">
+                    <!-- Un gráfico a la vez: los botones cambian entre barras y dona (public/js/panel-graficos.js) -->
+                    <div class="pg-switch-wrap" data-pg-switch>
+                        <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                            <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="barras">
+                                <i class="fas fa-chart-bar"></i> Comparativo por departamento
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="dona">
+                                <i class="fas fa-chart-pie"></i> Distribución
+                            </button>
+                        </div>
+
+                        <!-- Pastillas de filtro real: al hacer clic se recarga la página con el filtro
+                             (cambian la tabla, las tarjetas, los gráficos y el Excel) -->
+                        <div class="pg-pills" id="pastillasEjercicio" role="group" aria-label="Filtrar por ejercicio"></div>
+                        <div class="pg-pills" id="pastillasDepartamento" role="group" aria-label="Filtrar por departamento"></div>
+                        <div class="pg-pills" id="pastillasPaciente" role="group" aria-label="Filtrar por paciente"></div>
+
                         <!-- Barras comparativas -->
-                        <div class="at-chart-box" id="containerBarras">
+                        <div class="at-chart-box pg-vista is-active" id="containerBarras" data-pg-vista="barras">
                             <div class="at-chart-title">Comparativo por departamento</div>
                             <div class="at-chart-canvas" style="height:400px;"><canvas id="chartBarras"></canvas></div>
                         </div>
 
                         <!-- Torta distribución -->
-                        <div class="at-chart-box" id="containerTorta">
+                        <div class="at-chart-box pg-vista" id="containerTorta" data-pg-vista="dona">
                             <div class="at-chart-title">Distribución por ejercicio / departamento</div>
-                            <div class="at-chart-canvas"><canvas id="chartTorta"></canvas></div>
+                            <div class="at-chart-canvas pg-dona"><canvas id="chartTorta"></canvas></div>
                         </div>
                     </div>
                 </div>
@@ -497,9 +504,18 @@ document.addEventListener('DOMContentLoaded', function () {
     var datosBarras           = <?= json_encode($statsBarras ?? []) ?>;
     var ejerciciosRecientes   = <?= json_encode($statsEjercicios ?? []) ?>;
     var datosTorta            = <?= json_encode($statsTorta ?? []) ?>;
-    var filtroEjercicio       = <?= json_encode($filtro_ejercicio ?? '') ?>;
-    var filtroDepartamento    = <?= json_encode($filtro_departamento ?? '') ?>;
-    var filtroPaciente        = <?= json_encode($filtro_paciente ?? '') ?>;
+    // Un solo valor elegido cambia cómo se arman los gráficos; con varios se comparan como "todos"
+    var filtroEjercicio       = <?= json_encode(count($filtro_ejercicio) === 1 ? $filtro_ejercicio[0] : '') ?>;
+    var filtroDepartamento    = <?= json_encode(count($filtro_departamento) === 1 ? $filtro_departamento[0] : '') ?>;
+    var filtroPaciente        = <?= json_encode($soloPaciente) ?>;
+    var opcionesEjercicio     = <?= json_encode($opcionesEjercicio) ?>;
+    var opcionesDepartamento  = <?= json_encode($opcionesDepartamento) ?>;
+    var opcionesPaciente      = <?= json_encode($opcionesPaciente) ?>;
+    var filtrosLista = {
+        ejercicio:    <?= json_encode($filtro_ejercicio) ?>,
+        departamento: <?= json_encode($filtro_departamento) ?>,
+        paciente:     <?= json_encode($filtro_paciente) ?>
+    };
     var todosLosDepartamentos = <?= json_encode($departamentos ?? []) ?>;
     var todosLosEjercicios    = <?= json_encode($todosLosEjercicios ?? $ejercicios ?? []) ?>;
     var statsFilasJS          = <?= json_encode($statsFilas ?? []) ?>;
@@ -878,6 +894,23 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
         });
+
+        // Pastillas de filtro real (public/js/panel-graficos.js): ejercicio, departamento y paciente
+        if (window.PanelGraficos) {
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasEjercicio', param: 'ejercicio', seleccion: filtrosLista.ejercicio, vacio: true,
+                ocultarLeyenda: ['chartBarras', 'chartTorta'],
+                opciones: opcionesEjercicio.map(function (o) { return { valor: o.valor, color: colorParaEjercicio(o.valor), cantidad: o.cantidad }; })
+            });
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasDepartamento', param: 'departamento', seleccion: filtrosLista.departamento,
+                opciones: opcionesDepartamento.map(function (o) { return { valor: o.valor, color: colorParaDepartamento(o.valor), cantidad: o.cantidad }; })
+            });
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasPaciente', param: 'paciente', seleccion: filtrosLista.paciente,
+                opciones: opcionesPaciente.map(function (o) { return { valor: o.valor, texto: o.texto, color: coloresTipo[o.valor.toUpperCase()], cantidad: o.cantidad }; })
+            });
+        }
     }
 
     // 5. COLLAPSE / EXPAND

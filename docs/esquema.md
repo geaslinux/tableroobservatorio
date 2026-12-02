@@ -103,7 +103,7 @@ Los campos de período se repiten en muchas tablas: `ejercicio` (año), `mes` (n
 |---|---|
 | `electrodependiente` (ts) | paciente, dni, fecha_nacimiento, edad, tipo, contacto, domicilio, coordenadas, localidad_id, efector_id, obra_social_id, cud, diagnostico_id, dx_complementario, factor_riesgo, seguimiento, estado, estado_vital. **Servicio eléctrico (del paciente):** servicio_empresa, nro_servicio (texto, conserva ceros; no es único), titular_servicio, titular_servicio_dni, servicio_verificado (+ _at UTC, _por), servicio_origen (`EXCEL_PROVINCIAL` · `MIGRACION_EQUIPO` · `CARGA_FICHA`) |
 | `electrodependiente_equipamiento` (ts), PK equipamiento_id | electrodependiente_id, equipamiento, marca, serie, modelo, fecha_entrega, tiempo_uso, medico_tratante, fechas, estado. Las columnas viejas `titular_servicio` / `nro_servicio` quedan solo como historia: **no se leen ni se escriben** |
-| `electrodependiente_historial`, PK historial_id | electrodependiente_id, campo_modificado, valor_anterior, valor_nuevo, modificado_por, created_at |
+| `electrodependiente_historial`, PK historial_id | electrodependiente_id, campo_modificado, valor_anterior, valor_nuevo, modificado_por, created_at, motivo (`MUDANZA` · `CORRECCION` · `DATO_FAMILIA` · `OTRO`, opcional), motivo_nota. El motivo se carga en sistemabasec; acá se muestra en el historial (`App\Libraries\HistorialPaciente`) |
 | `equipamiento_historial`, PK historial_id | equipamiento_id, electrodependiente_id, accion, datos_anteriores, datos_nuevos, modificado_por |
 | `salud_mental_camas` | efector_id, modalidad, tipo, cb_adultos, cb_pediatricos, total_basicas |
 
@@ -151,6 +151,10 @@ efector ─┬─< capacidad_camas          tipo_operativo ─< operativo ─< c
 
 Tablas **sin relaciones** (datos agregados o texto libre): `base`, `movil`, `asistencia`, `atencion`, `identificacion` (con `departamento` como texto), `call_center`, `carta_servicio`, `rrhh_carta_servicio`.
 
+Ubicación a confirmar: `electrodependiente.ubicacion_a_confirmar` = 1 cuando cambió el domicilio y el punto del mapa es el anterior (lo marca sistemabasec). El listado y el historial lo avisan y el mapa del detalle del corte no dibuja ese punto.
+
+Semáforo de riesgo: `App\Libraries\Semaforo` (ALTO rojo, MEDIANO naranja, BAJO amarillo, sin evaluar gris; sin verde). Lo usan el listado de electrodependientes y los paneles EJESA; en `public/css/ejesa.css` son las variables `--riesgo-*`.
+
 Auditoría: `ElectrodependienteModel::update()` compara el registro anterior con el nuevo y escribe cada campo cambiado en `electrodependiente_historial`. `EquipamientoModel::sincronizar()` hace lo mismo para los equipos en `equipamiento_historial`.
 
 ---
@@ -158,7 +162,7 @@ Auditoría: `ElectrodependienteModel::update()` compara el registro anterior con
 ## 4. Navegación y paneles
 
 ```
-/  (login Myth\Auth) → home → /admin/inicio (IndexController: KPIs de bases, móviles, asistencias, internación)
+/  (login Myth\Auth con captcha: `App\Controllers\Auth\LoginController` + `App\Libraries\Captcha`, GET/POST `login`) → home → /admin/inicio (IndexController: KPIs de bases, móviles, asistencias, internación)
  ├─ Base            /admin/basev          BaseVController        → base, movil, asistencia, atencion, identificacion
  ├─ Servicios       /admin/serviciov      ServicioVController    → cantidad_operativo, transfusion
  ├─ Pacientes       /admin/pacientev      PacienteVController    → consulta_reclamo, chat_bot, turno_hospitalario, call_center

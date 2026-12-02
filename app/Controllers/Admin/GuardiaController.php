@@ -18,17 +18,20 @@ class GuardiaController extends BaseController
     // ─── Filtros ──────────────────────────────────────────────────────────
     private function aplicarFiltros($model)
     {
-        $filtro_anio      = $this->request->getGet('anio')        ?? '';
+        // Año y servicio pueden venir varios (?anio[]=2024&anio[]=2025, pastillas del panel de Guardia)
+        $anios            = filtro_lista('anio');
+        $servicios        = filtro_lista('servicio_id');
+        $filtro_anio      = count($anios) === 1 ? $anios[0] : '';
         $filtro_semestre  = $this->request->getGet('semestre')    ?? '';
         $filtro_mes       = $this->request->getGet('mes')         ?? '';
         $filtro_efector   = $this->request->getGet('efector_id')  ?? '';
-        $filtro_servicio  = $this->request->getGet('servicio_id') ?? '';
+        $filtro_servicio  = count($servicios) === 1 ? $servicios[0] : '';
 
-        if ($filtro_anio)      $model->where('guardia.anio', $filtro_anio);
+        aplicar_filtro_lista($model, 'guardia.anio', $anios);
         if ($filtro_semestre)  $model->where('guardia.semestre', $filtro_semestre);
         if ($filtro_mes)       $model->where('guardia.mes', $filtro_mes);
         if ($filtro_efector)   $model->where('guardia.efector_id', $filtro_efector);
-        if ($filtro_servicio)  $model->where('guardia.servicio_id', $filtro_servicio);
+        aplicar_filtro_lista($model, 'guardia.servicio_id', $servicios);
 
         return compact('filtro_anio', 'filtro_semestre', 'filtro_mes', 'filtro_efector', 'filtro_servicio');
     }
@@ -362,6 +365,8 @@ class GuardiaController extends BaseController
     {
         $model = model('GuardiaModel')->withNombres();
         $this->aplicarFiltros($model);
+        // Región del hospital (pastillas del panel de Guardia); withNombres() ya une la tabla efector
+        aplicar_filtro_lista($model, 'efector.region', filtro_lista('region'));
 
         $guardias = $model
             ->orderBy('guardia.anio', 'DESC')

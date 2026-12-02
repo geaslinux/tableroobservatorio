@@ -1,3 +1,4 @@
+<?php use App\Libraries\Semaforo; ?>
 <?= $this->extend('layout/main'); ?>
 <?= $this->section('title') ?> ELECTRODEPENDIENTES <?= $this->endSection() ?>
 <?= $this->section('menu') ?> <?= $this->include('admin/menu'); ?> <?= $this->endSection() ?>
@@ -24,7 +25,9 @@
     }
     /* Escritorio ancho: todos los filtros en una fila */
     @media (min-width: 1200px) {
-        .ep-filtros .ej-filtro-fila { grid-template-columns: 2fr repeat(6, minmax(0, 1fr)) auto; }
+        /* Buscar · Tipo · Localidad · Hospital · Riesgo · CUD · Estado · botones */
+        /* Buscar · Tipo · Localidad · Hospital · Riesgo · Diagnóstico (más ancho) · CUD · Estado · botones */
+        .ep-filtros .ej-filtro-fila { grid-template-columns: 2fr repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)) auto; }
         .ep-filtros .ep-buscar { grid-column: auto; }
     }
     @media (min-width: 768px) {
@@ -40,17 +43,50 @@
         padding: 10px 12px; margin-bottom: 14px; font-size: 13px; color: #5b3a12;
     }
     .ep-novedades .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-    .ep-chip-nuevo      { background: #e3f6ec; color: #2f855a; }
-    .ep-chip-modificado { background: #fef6dc; color: #a86b00; }
+    /* Nuevo / modificado: etiqueta azul o violeta junto al nombre, para no confundirse con el color del riesgo */
+    .ep-chip-nuevo      { background: #e3efff; color: #1f5fbf; }
+    .ep-chip-modificado { background: #ece8ff; color: #5b3fbf; }
 
     /* Tabla */
     .ep-paciente strong { display: block; color: #13304d; font-size: 13px; }
     .ep-paciente small { display: block; color: var(--text-muted); font-size: 11.5px; line-height: 1.5; }
     .ep-marca-fila { display: inline-block; margin-top: 3px; }
-    .ep-tabla tr.es-nuevo td:first-child      { box-shadow: inset 4px 0 0 #5BB8A6; }
-    .ep-tabla tr.es-modificado td:first-child { box-shadow: inset 4px 0 0 #E9B949; }
-    .ep-tabla tr.es-nuevo td      { background: #f4fbf8; }
-    .ep-tabla tr.es-modificado td { background: #fffbef; }
+    /* Fila con el color suave de su riesgo y franja a la izquierda (semáforo: alto rojo, mediano naranja, bajo amarillo, sin evaluar gris) */
+    .ep-tabla tr.riesgo-fila td { background: var(--fila); }
+    .ep-tabla tr.riesgo-fila td:first-child { box-shadow: inset 4px 0 0 var(--franja); }
+    .ep-ref-riesgo { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12px; color: var(--text-muted); padding: 10px 14px 0; }
+    .ep-ref-riesgo .cuadro { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+    /* Leyenda interactiva: cada nivel filtra el listado por ese riesgo; un segundo clic lo quita */
+    .ep-ref-btn { display: inline-flex; align-items: center; gap: 2px; padding: 4px 10px; border: 1px solid transparent; border-radius: 999px; color: var(--text-muted); text-decoration: none; transition: background .15s, border-color .15s, color .15s; }
+    .ep-ref-btn:hover { background: #f1f4f8; border-color: #d5dde8; color: #13304d; }
+    .ep-ref-btn:focus-visible { outline: 2px solid var(--ej-secundario, #13304d); outline-offset: 2px; }
+    .ep-ref-btn.activo { background: var(--ref-suave); border-color: var(--ref-fuerte); color: #13304d; font-weight: 700; }
+    .ep-ref-btn.activo::after { content: '\00d7'; margin-left: 6px; font-weight: 700; opacity: .7; }
+    .ep-ref-btn small { margin-left: 5px; padding: 0 6px; border-radius: 999px; background: rgba(19,48,77,.07); color: var(--text-muted); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .ep-ref-btn.activo small { background: rgba(255,255,255,.75); color: #13304d; }
+    .ep-ref-grupo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+    .ep-ref-grupo strong { margin-right: 2px; }
+    .ep-ref-sep { width: 1px; height: 22px; background: var(--border); }
+    .ep-ref-grupo.con-filtro .ep-ref-btn:not(.activo) { opacity: .6; }
+    .ep-ref-grupo.con-filtro .ep-ref-btn:not(.activo):hover { opacity: 1; }
+    @media (max-width: 767px) { .ep-ref-sep { display: none; } .ep-ref-riesgo { flex-direction: column; align-items: flex-start; } }
+    /* Fila del período: atajos y fechas (mismo calendario que EJESA) */
+    /* Bloque del período (arriba de la línea punteada): los atajos en una línea y debajo Desde y Hasta.
+       Celular: las dos fechas comparten el ancho. */
+    .ep-filtros .ej-filtro-fila.ep-fila-fechas { grid-template-columns: 1fr 1fr; row-gap: 8px; }
+    .ep-filtros .ep-fila-fechas + .ej-filtro-fila { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #d5dce5; }
+    /* Desde / Hasta: mismo alto que los desplegables y ancho justo para dd/mm/aaaa */
+    .ep-filtros .ep-fecha-filtro .ej-fecha { max-width: none; flex: 1 1 auto; min-width: 0; }
+    .ep-filtros .ep-fecha-filtro input { font-variant-numeric: tabular-nums; }
+    /* Desde / Hasta: el rótulo a la izquierda del campo, en la misma línea (igual que Salud mental) */
+    .ep-filtros .ep-fecha-filtro { flex-direction: row; align-items: center; gap: 8px; }
+    .ep-filtros .ep-fecha-filtro label { min-width: 44px; margin: 0; }
+    /* Tablet y escritorio: atajos en la primera línea (ancho completo) y debajo las dos fechas, compactas */
+    @media (min-width: 768px) {
+        /* La tercera columna (flexible) da a los atajos todo el ancho, así entran en una sola línea */
+        .ep-filtros .ej-filtro-fila.ep-fila-fechas { grid-template-columns: 192px 192px minmax(0, 1fr); column-gap: 18px; }
+        .ep-filtros .ep-fila-fechas .ej-periodos { grid-column: 1 / -1; }
+    }
     .ep-tabla tr.desactivado td { color: #9aa5b5; background: #f7f8fa; }
     .ep-tabla tr.desactivado .ep-paciente strong { color: #9aa5b5; }
     .ep-tabla tr.fila-highlight td { background: #fff8cc !important; }
@@ -94,6 +130,8 @@
     .ep-grupo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .ep-capa[aria-pressed="true"] { background: #e8f0fb; border-color: var(--ej-secundario); box-shadow: inset 0 0 0 1px var(--ej-secundario); }
     .ep-grupo.con-seleccion .ep-capa[aria-pressed="false"] { opacity: .45; }
+    a.ep-capa-estado { text-decoration: none; }
+    a.ep-capa-estado:hover { border-color: var(--ej-secundario); }
     #col-mapa.ep-cargando .ep-leyenda { opacity: .6; pointer-events: none; cursor: progress; }
     #epListado, #epKpis { transition: opacity .15s; }
     #epListado.ep-buscando, #epKpis.ep-buscando { opacity: .5; }
@@ -152,19 +190,36 @@ $filtros = array_filter([
     'efector'       => $filtro_efector,
     'factor_riesgo' => $filtro_factor,
     'cud'           => $filtro_cud,
-    'estado'        => $filtro_estado,
     'obra_social'   => $filtro_obra_social,
     'diagnostico'   => $filtro_diagnostico,
     'seguimiento'   => $filtro_seguimiento,
     'm_riesgo'      => implode(',', $mapaSel['riesgo'] ?? []),
     'm_estado'      => implode(',', $mapaSel['estado'] ?? []),
 ], static fn ($v) => $v !== null && $v !== '');
+// Estado y período viajan siempre, aunque estén vacíos: vacío = "todos" / "todo el padrón";
+// sin el parámetro el servidor usa los valores por defecto (activo y año en curso)
+$filtros += ['estado' => $filtro_estado, 'desde' => $filtro_desde, 'hasta' => $filtro_hasta];
 $urlLista  = base_url(route_to('electrodependiente_list'));
 $sinFiltro = static function (string $clave) use ($filtros, $urlLista) {
     $q = http_build_query(array_diff_key($filtros, [$clave => 1]));
 
     return $urlLista . ($q ? '?' . $q : '');
 };
+// Mismos filtros con algunos valores cambiados (ej.: ['estado' => ''] = todos los estados)
+$conFiltro = static function (array $cambios) use ($filtros, $urlLista) {
+    return $urlLista . '?' . http_build_query($cambios + $filtros);
+};
+
+// Período: año en curso por defecto y atajos (fecha de alta en el registro)
+$anio = (int) date('Y');
+$periodos = [
+    'Este año'         => [$anio . '-01-01', $anio . '-12-31'],
+    'Año anterior'     => [($anio - 1) . '-01-01', ($anio - 1) . '-12-31'],
+    'Últimos 12 meses' => [date('Y-m-d', strtotime('-12 months +1 day')), date('Y-m-d')],
+    'Todo el padrón'   => ['', ''],
+];
+$esPeriodoDefecto = $filtro_desde === $periodos['Este año'][0] && $filtro_hasta === $periodos['Este año'][1];
+$fechaTxt = static fn ($iso) => $iso ? date('d/m/Y', strtotime($iso)) : '';
 
 $nombreDe = static function ($lista, $id, $campoId, $campoNombre) {
     foreach ($lista as $x) {
@@ -175,31 +230,39 @@ $nombreDe = static function ($lista, $id, $campoId, $campoNombre) {
     return '#' . $id;
 };
 $chips = [];
+// Período de alta: quitarlo muestra todo el padrón
+if ($filtro_desde !== '' || $filtro_hasta !== '') {
+    $txtPeriodo = $filtro_desde !== '' && $filtro_hasta !== '' ? $fechaTxt($filtro_desde) . ' al ' . $fechaTxt($filtro_hasta)
+        : ($filtro_desde !== '' ? 'desde el ' . $fechaTxt($filtro_desde) : 'hasta el ' . $fechaTxt($filtro_hasta));
+    $chips[] = ['Alta: ' . $txtPeriodo, $conFiltro(['desde' => '', 'hasta' => ''])];
+}
+// Estado: quitarlo muestra todos los estados
+if ($filtro_estado)      $chips[] = ['Estado: ' . ucfirst($filtro_estado), $conFiltro(['estado' => ''])];
 if ($filtro_buscar)      $chips[] = ['Buscar: “' . $filtro_buscar . '”', 'buscar'];
 if ($filtro_tipo)        $chips[] = ['Tipo: ' . $filtro_tipo, 'tipo'];
 if ($filtro_localidad)   $chips[] = ['Localidad: ' . $nombreDe($localidades, $filtro_localidad, 'localidad_id', 'nombre'), 'localidad'];
 if ($filtro_efector)     $chips[] = ['Hospital: ' . $nombreDe($efectores, $filtro_efector, 'efector_id', 'nombre'), 'efector'];
 if ($filtro_factor)      $chips[] = ['Riesgo: ' . ($filtro_factor === 'SIN_DATO' ? 'Sin dato' : $filtro_factor), 'factor_riesgo'];
 if ($filtro_cud)         $chips[] = ['CUD: ' . $filtro_cud, 'cud'];
-if ($filtro_estado)      $chips[] = ['Estado: ' . ucfirst($filtro_estado), 'estado'];
 if ($filtro_obra_social) $chips[] = ['Obra social: ' . $nombreDe($obras_sociales, $filtro_obra_social, 'obra_social_id', 'nombre'), 'obra_social'];
-if ($filtro_diagnostico) $chips[] = ['Diagnóstico: ' . $nombreDe($diagnosticos, $filtro_diagnostico, 'diagnostico_id', 'nombre'), 'diagnostico'];
+if ($filtro_diagnostico !== '') $chips[] = ['Diagnóstico: ' . ($filtro_diagnostico === 'SIN' ? 'Sin diagnóstico' : $nombreDe($diagnosticos, $filtro_diagnostico, 'diagnostico_id', 'nombre')), 'diagnostico'];
 if ($filtro_seguimiento) $chips[] = ['Seguimiento: ' . $filtro_seguimiento, 'seguimiento'];
 // Selección hecha en la leyenda del mapa
 $selR = $mapaSel['riesgo'] ?? [];
 $selE = $mapaSel['estado'] ?? [];
 $txtR = ['ALTO' => 'ALTO', 'MEDIANO' => 'MEDIANO', 'BAJO' => 'BAJO', 'SD' => 'Sin dato'];
 $txtE = ['activo' => 'Activos', 'fallecido' => 'Fallecidos', 'desactivado' => 'Desactivados'];
-// "Sin dato" junto con niveles: esos niveles dentro de los que no tienen coordenadas
-$nivelesSel = array_values(array_diff($selR, ['SD']));
-if ($selR && in_array('SD', $selR, true) && $nivelesSel) {
-    $chips[] = ['Mapa · sin dato (sin coordenadas) de riesgo ' . implode(' o ', $nivelesSel), 'm_riesgo'];
-} elseif ($selR) {
-    $chips[] = ['Mapa · riesgo: ' . implode(' o ', array_map(static fn ($v) => $txtR[$v], $selR)), 'm_riesgo'];
+// Los botones elegidos se suman: ALTO + Sin dato = los ALTO del mapa y los que no están en el mapa
+if ($selR) {
+    // Niveles + Sin dato = todos los de esos niveles (con o sin coordenadas)
+    $nivelesSel = array_values(array_diff($selR, ['SD']));
+    $chips[] = [in_array('SD', $selR, true) && $nivelesSel
+        ? 'Mapa · riesgo: ' . implode(' o ', $nivelesSel) . ' (en el mapa y sin coordenadas)'
+        : 'Mapa · riesgo: ' . implode(' o ', array_map(static fn ($v) => $txtR[$v], $selR)), 'm_riesgo'];
 }
 if ($selE) $chips[] = ['Mapa · estado: ' . implode(' o ', array_map(static fn ($v) => $txtE[$v], $selE)), 'm_estado'];
 
-// Riesgo con los colores fijos del módulo (ALTO rojo, MEDIANO amarillo, BAJO verde, sin dato gris)
+// Riesgo con el semáforo común (App\Libraries\Semaforo): ALTO rojo, MEDIANO naranja, BAJO amarillo, sin dato gris
 $chipRiesgo = static function ($r) {
     $r = strtoupper((string) $r);
 
@@ -246,7 +309,7 @@ $total = $k['total'] ?? 0;
                     <span>(<?= $ultimaVista == '2000-01-01 00:00:00' ? 'primera vez' : date('d/m/Y H:i', strtotime($ultimaVista)) ?>):</span>
                     <?php if ($nuevas > 0): ?><span class="ej-chip ep-chip-nuevo"><?= $num($nuevas) ?> nuevo<?= $nuevas > 1 ? 's' : '' ?></span><?php endif; ?>
                     <?php if ($modificadas > 0): ?><span class="ej-chip ep-chip-modificado"><?= $num($modificadas) ?> modificado<?= $modificadas > 1 ? 's' : '' ?></span><?php endif; ?>
-                    <small style="color:#8a6a3c;">En la tabla llevan una barra verde (nuevo) o amarilla (modificado).</small>
+                    <small style="color:#8a6a3c;">En la tabla llevan la etiqueta azul «Nuevo» o violeta «Modificado» junto al nombre.</small>
                 </div>
                 <a href="<?= base_url(route_to('electrodependiente_visto')) ?>" class="bl-btn sm navy"><i class="fas fa-check"></i> Marcar como visto</a>
             </div>
@@ -254,28 +317,30 @@ $total = $k['total'] ?? 0;
 
         <!-- ── Indicadores (con los filtros aplicados) ── -->
         <div class="ej-kpi-cards de-3" id="epKpis">
-            <!-- Activos, bajas y fallecidos por separado (suman el total del padrón); cada uno filtra el listado -->
-            <a class="ej-kpi-card verde" href="<?= $urlLista . '?' . http_build_query(['m_estado' => 'activo'] + $filtros) ?>" title="Ver solo los activos">
+            <!-- Activos, bajas y fallecidos por separado (suman el total del padrón, sin el filtro de estado);
+                 cada uno aplica ese estado al listado -->
+            <?php $totalEstados = array_sum($conteoEstado ?? []); ?>
+            <a class="ej-kpi-card verde" href="<?= esc($conFiltro(['estado' => 'activo']), 'attr') ?>" title="Ver solo los activos">
                 <div class="ej-kpi-icono"><i class="fas fa-users"></i></div>
                 <div class="ej-kpi-contenido">
                     <div class="ej-kpi-lbl">Activos</div>
-                    <div class="ej-kpi-val"><?= $num($k['activos'] ?? 0) ?></div>
-                    <div class="ej-kpi-sub">de <?= $num($total) ?> en el padrón</div>
+                    <div class="ej-kpi-val"><?= $num($conteoEstado['activo'] ?? 0) ?></div>
+                    <div class="ej-kpi-sub">de <?= $num($totalEstados) ?> en el padrón</div>
                 </div>
             </a>
-            <a class="ej-kpi-card ambar" href="<?= $urlLista . '?' . http_build_query(['m_estado' => 'desactivado'] + $filtros) ?>" title="Ver solo las bajas">
+            <a class="ej-kpi-card ambar" href="<?= esc($conFiltro(['estado' => 'desactivado']), 'attr') ?>" title="Ver solo las bajas">
                 <div class="ej-kpi-icono"><i class="fas fa-user-slash"></i></div>
                 <div class="ej-kpi-contenido">
                     <div class="ej-kpi-lbl">Bajas</div>
-                    <div class="ej-kpi-val"><?= $num($k['bajas'] ?? 0) ?></div>
+                    <div class="ej-kpi-val"><?= $num($conteoEstado['desactivado'] ?? 0) ?></div>
                     <div class="ej-kpi-sub">desactivados del registro</div>
                 </div>
             </a>
-            <a class="ej-kpi-card gris" href="<?= $urlLista . '?' . http_build_query(['m_estado' => 'fallecido'] + $filtros) ?>" title="Ver solo los fallecidos">
+            <a class="ej-kpi-card gris" href="<?= esc($conFiltro(['estado' => 'fallecido']), 'attr') ?>" title="Ver solo los fallecidos">
                 <div class="ej-kpi-icono"><i class="fas fa-cross"></i></div>
                 <div class="ej-kpi-contenido">
                     <div class="ej-kpi-lbl">Fallecidos</div>
-                    <div class="ej-kpi-val"><?= $num($k['fallecidos'] ?? 0) ?></div>
+                    <div class="ej-kpi-val"><?= $num($conteoEstado['fallecido'] ?? 0) ?></div>
                     <div class="ej-kpi-sub">con fallecimiento registrado</div>
                 </div>
             </a>
@@ -307,6 +372,33 @@ $total = $k['total'] ?? 0;
 
         <!-- ── Filtros ── -->
         <form method="GET" action="<?= $urlLista ?>" class="ej-filtro-bar ep-filtros" id="epFiltros">
+            <!-- Período (fecha de alta en el registro): atajos, Desde y Hasta en la fila de arriba, separada
+                 de los demás filtros por la línea punteada. Año en curso por defecto. -->
+            <div class="ej-filtro-fila ep-fila-fechas">
+                <div class="ej-periodos">
+                    <span class="ej-filtro-label">Período de alta</span>
+                    <?php foreach ($periodos as $nombre => [$d, $h]): ?>
+                        <button type="button" class="ej-periodo <?= $filtro_desde === $d && $filtro_hasta === $h ? 'is-active' : '' ?>"
+                                data-desde="<?= $d ?>" data-hasta="<?= $h ?>"><?= esc($nombre) ?></button>
+                    <?php endforeach; ?>
+                </div>
+                <div class="ej-filtro ep-fecha-filtro <?= $esPeriodoDefecto ? '' : 'activo' ?>">
+                    <label for="ep-desde">Desde</label>
+                    <div class="ej-fecha">
+                        <input type="text" id="ep-desde" value="<?= esc($fechaTxt($filtro_desde)) ?>" placeholder="dd/mm/aaaa" autocomplete="off" inputmode="numeric">
+                        <i class="far fa-calendar-alt" aria-hidden="true"></i>
+                    </div>
+                    <input type="hidden" name="desde" value="<?= esc($filtro_desde) ?>">
+                </div>
+                <div class="ej-filtro ep-fecha-filtro <?= $esPeriodoDefecto ? '' : 'activo' ?>">
+                    <label for="ep-hasta">Hasta</label>
+                    <div class="ej-fecha">
+                        <input type="text" id="ep-hasta" value="<?= esc($fechaTxt($filtro_hasta)) ?>" placeholder="dd/mm/aaaa" autocomplete="off" inputmode="numeric">
+                        <i class="far fa-calendar-alt" aria-hidden="true"></i>
+                    </div>
+                    <input type="hidden" name="hasta" value="<?= esc($filtro_hasta) ?>">
+                </div>
+            </div>
             <div class="ej-filtro-fila">
                 <div class="ej-filtro ep-buscar <?= $filtro_buscar ? 'activo' : '' ?>">
                     <label for="f-buscar">Buscar</label>
@@ -331,11 +423,22 @@ $total = $k['total'] ?? 0;
                     <label for="f-riesgo">Riesgo</label>
                     <select id="f-riesgo" name="factor_riesgo"><option value="">Todos</option><?php foreach ($factores as $fr): ?><option value="<?= esc($fr, 'attr') ?>" <?= $filtro_factor == $fr ? 'selected' : '' ?>><?= esc($fr) ?></option><?php endforeach; ?><option value="SIN_DATO" <?= $filtro_factor === 'SIN_DATO' ? 'selected' : '' ?>>Sin dato</option></select>
                 </div>
+                <!-- Diagnóstico: principal o cualquiera de los del paciente; ordenados por cantidad de pacientes -->
+                <div class="ej-filtro <?= $filtro_diagnostico !== '' ? 'activo' : '' ?>">
+                    <label for="f-dx">Diagnóstico</label>
+                    <select id="f-dx" name="diagnostico" title="Pacientes que tienen ese diagnóstico (principal o secundario)" data-buscador="Buscar diagnóstico…">
+                        <option value="">Todos</option>
+                        <option value="SIN" <?= $filtro_diagnostico === 'SIN' ? 'selected' : '' ?>>Sin diagnóstico</option>
+                        <?php foreach ($diagnosticosOpciones as $o): ?>
+                            <option value="<?= (int) $o['id'] ?>" <?= $filtro_diagnostico === (string) $o['id'] ? 'selected' : '' ?>><?= esc($o['nombre']) ?> (<?= (int) $o['pacientes'] ?>)</option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
                 <div class="ej-filtro <?= $filtro_cud ? 'activo' : '' ?>">
                     <label for="f-cud">CUD</label>
                     <select id="f-cud" name="cud"><option value="">Todos</option><option value="SI" <?= $filtro_cud == 'SI' ? 'selected' : '' ?>>Sí</option><option value="NO" <?= $filtro_cud == 'NO' ? 'selected' : '' ?>>No</option></select>
                 </div>
-                <div class="ej-filtro <?= $filtro_estado ? 'activo' : '' ?>">
+                <div class="ej-filtro <?= $filtro_estado !== 'activo' ? 'activo' : '' ?>">
                     <label for="f-estado">Estado</label>
                     <select id="f-estado" name="estado"><option value="">Todos</option><option value="activo" <?= $filtro_estado == 'activo' ? 'selected' : '' ?>>Activo</option><option value="desactivado" <?= $filtro_estado == 'desactivado' ? 'selected' : '' ?>>Desactivado</option><option value="fallecido" <?= $filtro_estado == 'fallecido' ? 'selected' : '' ?>>Fallecido</option></select>
                 </div>
@@ -352,8 +455,11 @@ $total = $k['total'] ?? 0;
         <?php if ($chips): ?>
             <div class="ej-activos" aria-label="Filtros aplicados">
                 <span><i class="fas fa-filter"></i> Filtros aplicados:</span>
-                <?php foreach ($chips as [$texto, $clave]): ?>
-                    <a class="ej-activo" href="<?= $sinFiltro($clave) ?>" title="Quitar este filtro"><?= esc($texto) ?> <span><i class="fas fa-times"></i></span></a>
+                <?php foreach ($chips as [$texto, $clave]):
+                    // $clave es el nombre del filtro a quitar, o ya la URL completa (estado y período)
+                    $urlQuitar = str_starts_with($clave, 'http') ? $clave : $sinFiltro($clave);
+                ?>
+                    <a class="ej-activo" href="<?= esc($urlQuitar, 'attr') ?>" title="Quitar este filtro"><?= esc($texto) ?> <span><i class="fas fa-times"></i></span></a>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
@@ -420,26 +526,32 @@ $total = $k['total'] ?? 0;
                     <span class="ep-grupo" data-grupo="riesgo">
                     <span class="ep-rotulo">Riesgo:</span>
                     <span class="ep-grupo-botones">
-                    <?php foreach (['ALTO' => ['#D96C6C', 'ALTO'], 'MEDIANO' => ['#F2A272', 'MEDIANO'], 'BAJO' => ['#5BB8A6', 'BAJO'], 'SD' => ['#708090', 'Sin dato']] as $r => [$color, $txt]): ?>
-                        <button type="button" class="ep-capa" data-riesgo="<?= $r ?>" aria-pressed="<?= in_array($r, $selR, true) ? 'true' : 'false' ?>" title="<?= $r === 'SD' ? 'Pacientes sin riesgo cargado o sin coordenadas (los que no están en el mapa)' : 'Ver solo este nivel (se puede combinar)' ?>" <?= $cuentaMapa[$r] ? '' : 'disabled' ?>>
+                    <?php foreach (['ALTO' => [Semaforo::color('ALTO'), 'ALTO'], 'MEDIANO' => [Semaforo::color('MEDIANO'), 'MEDIANO'], 'BAJO' => [Semaforo::color('BAJO'), 'BAJO'], 'SD' => [Semaforo::color('PENDIENTE'), 'Sin dato']] as $r => [$color, $txt]): ?>
+                        <button type="button" class="ep-capa" data-riesgo="<?= $r ?>" aria-pressed="<?= in_array($r, $selR, true) ? 'true' : 'false' ?>" title="<?= $r === 'SD' ? 'Pacientes sin riesgo cargado o sin coordenadas (los que no están en el mapa). Con un nivel elegido: agrega los de ese nivel sin coordenadas (ALTO + Sin dato = todos los ALTO)' : 'Ver solo este nivel (se puede combinar)' ?>" <?= $cuentaMapa[$r] ? '' : 'disabled' ?>>
                             <i class="punto" style="background:<?= $color ?>;"></i><?= $txt ?> <small><?= $cuentaMapa[$r] ?></small>
                         </button>
                     <?php endforeach; ?>
                     </span>
                     </span>
                     <span class="ep-leyenda-sep" aria-hidden="true"></span>
-                    <span class="ep-grupo" data-grupo="estado">
+                    <!-- Estado: es el mismo filtro "Estado" de arriba (marcado según ese filtro, Activo por defecto).
+                         Cada botón recarga con ese estado y vuelve al mapa; el marcado lo quita (todos).
+                         Las cantidades son las de la leyenda de la tabla (todos los pacientes, con los demás filtros). -->
+                    <span class="ep-grupo <?= $filtro_estado !== '' ? 'con-seleccion' : '' ?>" data-grupo="estado">
                     <span class="ep-rotulo">Estado:</span>
                     <span class="ep-grupo-botones">
-                    <button type="button" class="ep-capa" data-estado="activo" aria-pressed="<?= in_array('activo', $selE, true) ? 'true' : 'false' ?>" title="Ver solo los pacientes activos" <?= $cuentaActivos ? '' : 'disabled' ?>>
-                        <i class="fas fa-user-check" style="color:#2f855a;"></i>Activos <small><?= $cuentaActivos ?></small>
-                    </button>
-                    <button type="button" class="ep-capa" data-estado="fallecido" aria-pressed="<?= in_array('fallecido', $selE, true) ? 'true' : 'false' ?>" title="Ver solo los fallecidos (pin atenuado)" <?= $cuentaBaja['fallecido'] ? '' : 'disabled' ?>>
-                        <i class="fas fa-cross" style="color:#4a5568;"></i>Fallecidos <small><?= $cuentaBaja['fallecido'] ?></small>
-                    </button>
-                    <button type="button" class="ep-capa" data-estado="desactivado" aria-pressed="<?= in_array('desactivado', $selE, true) ? 'true' : 'false' ?>" title="Ver solo los desactivados (pin atenuado)" <?= $cuentaBaja['desactivado'] ? '' : 'disabled' ?>>
-                        <i class="fas fa-user-slash" style="color:#718096;"></i>Desactivados <small><?= $cuentaBaja['desactivado'] ?></small>
-                    </button>
+                    <?php foreach ([
+                        'activo'      => ['Activos',      'fa-user-check', '#2f855a'],
+                        'fallecido'   => ['Fallecidos',   'fa-cross',      '#4a5568'],
+                        'desactivado' => ['Desactivados', 'fa-user-slash', '#718096'],
+                    ] as $valorEstado => [$txtEstado, $icono, $color]):
+                        $marcado = $filtro_estado === $valorEstado; ?>
+                        <a class="ep-capa ep-capa-estado" aria-pressed="<?= $marcado ? 'true' : 'false' ?>"
+                           href="<?= esc($conFiltro(['estado' => $marcado ? '' : $valorEstado, 'mapa' => '1']), 'attr') ?>"
+                           title="<?= $marcado ? 'Quitar el filtro de estado (ver todos)' : 'Filtrar: solo ' . strtolower($txtEstado) ?>">
+                            <i class="fas <?= $icono ?>" style="color:<?= $color ?>;"></i><?= $txtEstado ?> <small><?= $num($conteoEstado[$valorEstado] ?? 0) ?></small>
+                        </a>
+                    <?php endforeach; ?>
                     </span>
                     </span>
                     <button type="button" class="ep-limpiar" id="btnVerTodos" hidden><i class="fas fa-undo"></i> Ver todos</button>
@@ -478,6 +590,52 @@ $total = $k['total'] ?? 0;
                 <span><i class="fas fa-user-injured"></i> Pacientes (<?= $num($total) ?>)</span>
                 <span class="ej-chip neutro">ordenado por nombre · página <?= $pager->getCurrentPage() ?> de <?= max(1, $pager->getPageCount()) ?></span>
             </div>
+            <?php
+            // Leyenda interactiva (todas las páginas, conserva los demás filtros). Cada botón muestra cuántos
+            // pacientes hay con los demás filtros; si ya está activo, el enlace lo quita.
+            // Riesgo: "Sin evaluar" usa el valor SIN_DATO del filtro.
+            $refRiesgo = ['ALTO' => 'ALTO', 'MEDIANO' => 'MEDIANO', 'BAJO' => 'BAJO', 'PENDIENTE' => 'SIN_DATO'];
+            // Estado: Activo viene marcado por defecto; quitarlo muestra todos los estados
+            $refEstado = [
+                'activo'      => ['Activo',      'fa-user-check', '#e3f6ec', '#2f855a'],
+                'desactivado' => ['Desactivado', 'fa-user-slash', '#eceff3', '#718096'],
+                'fallecido'   => ['Fallecido',   'fa-cross',      '#e2e8f0', '#4a5568'],
+            ];
+            ?>
+            <div class="ep-ref-riesgo" aria-label="Leyenda del listado">
+                <span class="ep-ref-grupo <?= in_array($filtro_factor, $refRiesgo, true) ? 'con-filtro' : '' ?>" role="group" aria-label="Filtrar por riesgo (color de la fila)">
+                    <strong title="El color de cada fila indica su riesgo">Riesgo:</strong>
+                    <?php foreach ($refRiesgo as $nivelRef => $valorFiltro):
+                        $refActivo = $filtro_factor === $valorFiltro;
+                        $refUrl    = $refActivo ? $sinFiltro('factor_riesgo') : $conFiltro(['factor_riesgo' => $valorFiltro]);
+                        $refTxt    = Semaforo::etiqueta($nivelRef);
+                    ?>
+                        <a class="ep-ref-btn <?= $refActivo ? 'activo' : '' ?>" href="<?= esc($refUrl . '#epListado', 'attr') ?>"
+                           style="--ref-suave:<?= Semaforo::color($nivelRef, 'suave') ?>;--ref-fuerte:<?= Semaforo::color($nivelRef) ?>;"
+                           aria-pressed="<?= $refActivo ? 'true' : 'false' ?>"
+                           title="<?= esc($refActivo ? 'Quitar el filtro de riesgo ' . $refTxt : 'Ver solo los pacientes de riesgo ' . $refTxt, 'attr') ?>">
+                            <span class="cuadro" style="background:<?= Semaforo::color($nivelRef, 'suave') ?>;box-shadow:inset 3px 0 0 <?= Semaforo::color($nivelRef) ?>"></span><?= esc($refTxt) ?>
+                            <small><?= $num($conteoRiesgo[$valorFiltro] ?? 0) ?></small>
+                        </a>
+                    <?php endforeach ?>
+                </span>
+                <span class="ep-ref-sep" aria-hidden="true"></span>
+                <span class="ep-ref-grupo <?= $filtro_estado !== '' ? 'con-filtro' : '' ?>" role="group" aria-label="Filtrar por estado">
+                    <strong>Estado:</strong>
+                    <?php foreach ($refEstado as $valorEstado => [$txtEstado, $icono, $suave, $fuerte]):
+                        $refActivo = $filtro_estado === $valorEstado;
+                        $refUrl    = $conFiltro(['estado' => $refActivo ? '' : $valorEstado]);
+                    ?>
+                        <a class="ep-ref-btn <?= $refActivo ? 'activo' : '' ?>" href="<?= esc($refUrl . '#epListado', 'attr') ?>"
+                           style="--ref-suave:<?= $suave ?>;--ref-fuerte:<?= $fuerte ?>;"
+                           aria-pressed="<?= $refActivo ? 'true' : 'false' ?>"
+                           title="<?= esc($refActivo ? 'Quitar el filtro de estado (ver todos)' : 'Ver solo los pacientes en estado ' . $txtEstado, 'attr') ?>">
+                            <i class="fas <?= $icono ?>" style="color:<?= $fuerte ?>;margin-right:4px;"></i><?= $txtEstado ?>
+                            <small><?= $num($conteoEstado[$valorEstado] ?? 0) ?></small>
+                        </a>
+                    <?php endforeach ?>
+                </span>
+            </div>
             <div class="ej-tabla-wrap">
             <table class="ej-tabla tarjetas ep-tabla">
                 <thead><tr>
@@ -490,9 +648,10 @@ $total = $k['total'] ?? 0;
                     $esModificado = !$esNuevo && ($r->updated_at > $ultimaVista) && ($r->updated_at != $r->created_at);
                     $tieneGeo     = !empty($r->coordenadas);
                     $equipos      = $r->equipos ?? [];
-                    $clase        = $r->estado === 'desactivado' ? 'desactivado' : ($esNuevo ? 'es-nuevo' : ($esModificado ? 'es-modificado' : ''));
+                    $clase        = $r->estado === 'desactivado' ? 'desactivado' : 'riesgo-fila';
+                    $colorFila    = '--fila:' . Semaforo::color($r->factor_riesgo, 'suave') . ';--franja:' . Semaforo::color($r->factor_riesgo) . ';';
                 ?>
-                    <tr id="fila-<?= $r->electrodependiente_id ?>" class="<?= $clase ?>">
+                    <tr id="fila-<?= $r->electrodependiente_id ?>" class="<?= $clase ?>" style="<?= $colorFila ?>" title="Riesgo: <?= esc(Semaforo::etiqueta($r->factor_riesgo), 'attr') ?>">
                         <td class="ej-td-titulo ep-paciente" data-label="Paciente">
                             <strong><?= esc($r->paciente) ?></strong>
                             <small>DNI <?= esc($r->dni ?: '—') ?> · <?= $r->edad !== null && $r->edad !== '' ? (int) $r->edad . ' años' : 'edad s/d' ?> · <?= esc($r->tipo ?: '—') ?> · #<?= $r->electrodependiente_id ?></small>
@@ -575,12 +734,13 @@ $total = $k['total'] ?? 0;
     var pacientesSinGeo = <?= json_encode($sinUbicacionMapa, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
     // ¿Hay algún filtro de la barra de arriba (o de una tarjeta de indicadores)? Entonces las tarjetas
     // del mapa muestran a todos los que cumplen el filtro, como la tabla, aunque no tengan coordenadas
-    var FILTRO_ARRIBA = <?= ($filtro_tipo || $filtro_localidad || $filtro_efector || $filtro_factor || $filtro_cud || $filtro_estado || $filtro_obra_social || $filtro_diagnostico || $filtro_seguimiento) ? 'true' : 'false' ?>;
+    // (Estado "Activo" y el año en curso son los valores por defecto: no cuentan como filtro elegido)
+    var FILTRO_ARRIBA = <?= ($filtro_tipo || $filtro_localidad || $filtro_efector || $filtro_factor || $filtro_cud || $filtro_estado !== 'activo' || !$esPeriodoDefecto || $filtro_obra_social || $filtro_diagnostico || $filtro_seguimiento) ? 'true' : 'false' ?>;
 
     var mapa = null, marcadores = {}, registros = [], capaVisible = null;
     var bloqueMapa = document.getElementById('col-mapa');
     var lblMapa = document.getElementById('lblToggleMapa');
-    var COLOR_RIESGO = { ALTO: '#D96C6C', MEDIANO: '#F2A272', BAJO: '#5BB8A6', SD: '#708090' };
+    var COLOR_RIESGO = <?= json_encode(['ALTO' => Semaforo::color('ALTO'), 'MEDIANO' => Semaforo::color('MEDIANO'), 'BAJO' => Semaforo::color('BAJO'), 'SD' => Semaforo::color('PENDIENTE')]) ?>;
 
     // Regiones sanitarias sobre los departamentos de Jujuy (mismos colores que Salud mental y Bases)
     var regionColores = { 'CENTRO': '#90CAF9', 'VALLE': '#A5D6A7', 'RAMAL I': '#F48FB1', 'RAMAL II': '#CE93D8', 'QUEBRADA': '#FFAB91', 'PUNA': '#FFF59D' };
@@ -810,42 +970,40 @@ $total = $k['total'] ?? 0;
     // ¿El paciente pasa la selección de riesgo de la leyenda? (igual que el filtro del servidor)
     // · Nada elegido: los del mapa; los que no tienen coordenadas también al buscar o con un filtro
     //   de la barra de arriba (así las tarjetas muestran a los mismos pacientes que la tabla).
-    // · "Sin dato" solo: los que no tienen coordenadas (y los del mapa con riesgo sin cargar).
-    // · "Sin dato" + niveles: esos niveles dentro de los que no tienen coordenadas (Sin dato + ALTO).
-    // · Solo niveles: esos niveles en el mapa.
+    // · Solo niveles (ALTO, MEDIANO, BAJO): los de esos riesgos que están en el mapa.
+    // · Solo "Sin dato": los que no tienen coordenadas y los del mapa con riesgo sin cargar.
+    // · Niveles + "Sin dato": TODOS los de esos niveles, estén en el mapa o no ("Sin dato" agrega los
+    //   que no tienen coordenadas). Ej.: ALTO + Sin dato = todos los ALTO. Igual que el filtro del servidor.
     function riesgoVisible(p, conPin, selR, q) {
         if (!selR) return conPin || !!q || FILTRO_ARRIBA;
-        if (selR.SD) {
-            var niveles = Object.keys(selR).filter(function (k) { return k !== 'SD'; });
-            if (!niveles.length) return conPin ? p.riesgo === 'SD' : true;
-            return !conPin && p.riesgo !== 'SD' && !!selR[p.riesgo];
-        }
-        return conPin && !!selR[p.riesgo];
+        var hayNiveles = Object.keys(selR).some(function (k) { return k !== 'SD'; });
+        if (selR.SD && hayNiveles) return p.riesgo !== 'SD' && !!selR[p.riesgo];
+        if (selR.SD) return !conPin || p.riesgo === 'SD';
+        return conPin && p.riesgo !== 'SD' && !!selR[p.riesgo];
     }
     // Conteos de la leyenda y del título según lo que coincide con el buscador.
     // Riesgo: los del mapa por nivel; "Sin dato" suma además a los que no tienen coordenadas.
     // Estado: los del mapa; con un riesgo elegido cuenta solo ese riesgo, y con "Sin dato" elegido
     // suma a los que no tienen coordenadas (así Activos / Fallecidos / Desactivados muestran los que faltan).
-    // Con "Sin dato" elegido, ALTO / MEDIANO / BAJO cuentan dentro de los que no tienen coordenadas.
+    // Los números de riesgo no cambian al elegir botones, así ALTO + Sin dato suman lo que se ve.
     function actualizarCuentas() {
         var q = textoBusqueda(), selR = seleccion('riesgo'), c = { ALTO: 0, MEDIANO: 0, BAJO: 0, SD: 0, activo: 0, fallecido: 0, desactivado: 0 }, n = 0;
-        var conSD = !!(selR && selR.SD);
         pacientesGeo.forEach(function (p) {
             if (!coincide(p, q)) return;
             n++;
-            if (!conSD) c[p.riesgo]++;
+            c[p.riesgo]++;
             if (riesgoVisible(p, true, selR, q)) c[estadoDe(p)]++;
         });
         pacientesSinGeo.forEach(function (p) {
             if (!coincide(p, q)) return;
             c.SD++;
-            if (conSD && p.riesgo !== 'SD') c[p.riesgo]++;
             if (riesgoVisible(p, false, selR, q)) c[estadoDe(p)]++;   // mismo criterio que las tarjetas
         });
-        document.querySelectorAll('.ep-capa').forEach(function (b) {
-            var k = b.dataset.riesgo || b.dataset.estado, sm = b.querySelector('small');
-            if (sm) sm.textContent = c[k];
-            b.disabled = !c[k] && b.getAttribute('aria-pressed') !== 'true';
+        // Solo los botones de riesgo: los de estado son enlaces al filtro de arriba y traen su número del servidor
+        document.querySelectorAll('.ep-capa[data-riesgo]').forEach(function (b) {
+            var sm = b.querySelector('small');
+            if (sm) sm.textContent = c[b.dataset.riesgo];
+            b.disabled = !c[b.dataset.riesgo] && b.getAttribute('aria-pressed') !== 'true';
         });
         var t = document.getElementById('epCuentaMapa');
         if (t) t.textContent = 'Pacientes georreferenciados (' + n.toLocaleString('es-AR') + ')';
@@ -863,7 +1021,7 @@ $total = $k['total'] ?? 0;
         var selR = seleccion('riesgo'), selE = seleccion('estado'), q = textoBusqueda();
         actualizarCuentas();
         document.querySelector('.ep-grupo[data-grupo="riesgo"]').classList.toggle('con-seleccion', !!selR);
-        document.querySelector('.ep-grupo[data-grupo="estado"]').classList.toggle('con-seleccion', !!selE);
+        // (El grupo Estado se marca en el servidor según el filtro Estado de arriba)
         btnVerTodos.hidden = !selR && !selE;
         if (!capaVisible) return;
         registros.forEach(function (x) {
@@ -892,7 +1050,8 @@ $total = $k['total'] ?? 0;
         document.getElementById('col-mapa').classList.add('ep-cargando');
         window.location.href = url.toString();
     }
-    document.querySelectorAll('.ep-capa').forEach(function (b) {
+    // Botones de riesgo del mapa (los de estado son enlaces al filtro Estado de arriba)
+    document.querySelectorAll('.ep-capa[data-riesgo]').forEach(function (b) {
         b.addEventListener('click', function () {
             b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
             aplicarCapas();
@@ -900,7 +1059,7 @@ $total = $k['total'] ?? 0;
         });
     });
     function verTodos() {
-        document.querySelectorAll('.ep-capa').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+        document.querySelectorAll('.ep-capa[data-riesgo]').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
         aplicarCapas();
         recargarTabla();
     }
@@ -979,6 +1138,75 @@ $total = $k['total'] ?? 0;
         });
     }
     actualizarCuentas();
+
+    // ── Período de alta: se ve y se escribe dd/mm/aaaa; viaja como aaaa-mm-dd en los ocultos desde / hasta ──
+    (function () {
+        var form = document.getElementById('epFiltros');
+        var fechas = [['ep-desde', 'desde'], ['ep-hasta', 'hasta']];
+        // Devuelve aaaa-mm-dd, '' si está vacío o null si no es una fecha válida
+        var aIso = function (texto) {
+            texto = String(texto || '').trim();
+            if (texto === '') return '';
+            var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(texto);
+            if (!m) return null;
+            var dt = new Date(+m[3], m[2] - 1, +m[1]);
+            if (dt.getDate() !== +m[1] || dt.getMonth() !== m[2] - 1) return null;
+            return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+        };
+        // Pasa los visibles a los ocultos; si alguna fecha está mal, la marca y devuelve false
+        var sincronizar = function () {
+            for (var i = 0; i < fechas.length; i++) {
+                var vis = document.getElementById(fechas[i][0]);
+                if (!vis) continue;
+                var iso = aIso(vis.value);
+                if (iso === null) {
+                    vis.setCustomValidity('Fecha inválida: usá el formato dd/mm/aaaa.');
+                    vis.reportValidity();
+                    return false;
+                }
+                vis.setCustomValidity('');
+                form.elements[fechas[i][1]].value = iso;
+            }
+            var d = form.elements.desde, h = form.elements.hasta;
+            if (d.value && h.value && d.value > h.value) { var t = d.value; d.value = h.value; h.value = t; }
+            return true;
+        };
+        var enviar = function () { if (sincronizar()) form.submit(); };
+
+        // Atajos: Este año, Año anterior, Últimos 12 meses, Todo el padrón (vacío = sin límite)
+        document.querySelectorAll('#epFiltros .ej-periodo').forEach(function (b) {
+            b.addEventListener('click', function () {
+                form.elements.desde.value = b.dataset.desde;
+                form.elements.hasta.value = b.dataset.hasta;
+                form.submit();
+            });
+        });
+
+        // Calendario de jQuery UI (igual al de EJESA y guardia pasiva)
+        if (window.jQuery && jQuery.datepicker) {
+            var nombresMes = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+            fechas.forEach(function (par) {
+                jQuery('#' + par[0]).datepicker({
+                    dateFormat: 'dd/mm/yy', firstDay: 1, changeMonth: true, changeYear: true, yearRange: 'c-10:c+1',
+                    showOtherMonths: true, selectOtherMonths: true, showButtonPanel: true,
+                    currentText: 'Hoy', closeText: 'Cerrar', prevText: 'Anterior', nextText: 'Siguiente',
+                    monthNames: nombresMes, monthNamesShort: nombresMes.map(function (m) { return m.slice(0, 3); }),
+                    dayNames: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
+                    dayNamesMin: ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'],
+                    beforeShow: function (_, inst) { inst.dpDiv.addClass('ej-calendario'); },
+                    onSelect: function () { this.setCustomValidity(''); enviar(); }
+                });
+            });
+        }
+        // Escrita a mano: se aplica al salir del campo (o con Enter)
+        fechas.forEach(function (par) {
+            var el = document.getElementById(par[0]);
+            if (!el) return;
+            el.addEventListener('input', function () { el.setCustomValidity(''); });
+            el.addEventListener('change', function () { if (aIso(el.value) !== (form.elements[par[1]].value || '')) enviar(); });
+        });
+        form.addEventListener('submit', function (e) { if (!sincronizar()) e.preventDefault(); });
+    })();
 
     // Los desplegables filtran apenas se cambian
     document.querySelectorAll('#epFiltros select').forEach(function (s) {

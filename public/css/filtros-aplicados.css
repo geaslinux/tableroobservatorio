@@ -1,0 +1,23 @@
+/*
+ * Barra "Filtros aplicados" debajo de los formularios de filtro (public/js/filtros-aplicados.js).
+ * Mismo diseño que la de Salud mental / EJESA (.ej-activos en public/css/ejesa.css).
+ */
+.fa-aplicados {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    margin: -4px 0 14px; font-size: 12px; color: #718096;
+}
+.fa-aplicados .fa-titulo { margin-right: 2px; }
+.fa-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 4px 3px 10px; border-radius: 999px;
+    background: #e6f6f4; color: #1d6f66; font-weight: 700; font-size: 11.5px; text-decoration: none;
+}
+.fa-chip span {
+    display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(29,111,102,.14); font-size: 10px;
+}
+.fa-chip:hover { background: #d3efeb; color: #1d6f66; }
+.fa-chip:focus-visible { outline: 2px solid #1d6f66; outline-offset: 2px; }
+/* Filtro por defecto (lo eligió el sistema): se muestra pero no se quita */
+.fa-chip.fa-chip-fijo { cursor: default; padding-right: 10px; }
+.fa-chip.fa-chip-fijo:hover { background: #e6f6f4; }

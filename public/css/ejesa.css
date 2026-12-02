@@ -4,6 +4,8 @@
    gris, pestañas, tarjetas KPI con ícono y paleta de public/js/dashboard-colors.js.
    Pestañas base: panel-pestanas.css
    Colores de riesgo fijos (docs/ejesa_visor/SKILL.md): ALTO rojo · MEDIANO amarillo · BAJO verde · PENDIENTE gris
+   Semáforo de riesgo (App\Libraries\Semaforo, criterio del 24/11/2026): ALTO rojo · MEDIANO naranja ·
+   BAJO amarillo (leve) · PENDIENTE gris. Sin verde: el verde (--ej-bajo) queda solo para estados cumplidos.
    ============================================================================= */
 
 :root {
@@ -11,6 +13,11 @@
     --ej-mediano: #a86b00;   --ej-mediano-bg: #fef6dc;   --ej-mediano-graf: #E9B949;
     --ej-bajo: #2f855a;      --ej-bajo-bg: #e3f6ec;      --ej-bajo-graf: #5BB8A6;
     --ej-pendiente: #5a6578; --ej-pendiente-bg: #eceff3; --ej-pendiente-graf: #9AA5B5;
+    /* Semáforo de riesgo: mismos valores que App\Libraries\Semaforo (fuerte / suave / texto) */
+    --riesgo-alto: #d64545;      --riesgo-alto-suave: #fde2e1;      --riesgo-alto-texto: #8a1c24;
+    --riesgo-mediano: #e8822e;   --riesgo-mediano-suave: #fde3c8;   --riesgo-mediano-texto: #8a4510;
+    --riesgo-bajo: #e6b800;      --riesgo-bajo-suave: #fff4bf;      --riesgo-bajo-texto: #6b5300;
+    --riesgo-pendiente: #8a96a3; --riesgo-pendiente-suave: #eef0f2; --riesgo-pendiente-texto: #5b6875;
     --ej-azul: #2b6cb0;      --ej-azul-bg: #e6f0fa;
     --ej-ambar: #c05621;     --ej-ambar-bg: #fff1e3;
     --ej-primario: #39A9C6;  --ej-secundario: #243B63;
@@ -80,6 +87,34 @@
 }
 .ej-activo span { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(29,111,102,.14); font-size: 10px; }
 .ej-activo:hover { background: #d3efeb; color: #1d6f66; }
+/* Tabla de auditoría (detalle de consultas): columnas parejas en escritorio */
+.ej-sin-dato { color: #a0aec0; }
+.ej-num { font-variant-numeric: tabular-nums; }
+.ej-tabla-aud .centro { text-align: center; }
+/* IP: mismo color y tamaño que el resto de las columnas */
+.ej-tabla-aud .ej-ip { color: var(--text-main); }
+/* Corte: número en el azul del panel (no el naranja de los enlaces del sistema) y referencia en gris */
+.ej-aud-corte { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; text-decoration: none; color: var(--ej-secundario); }
+.ej-aud-corte strong { color: var(--ej-secundario); }
+.ej-aud-corte small { color: var(--text-muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .3px;
+                      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ej-aud-corte:hover strong { color: var(--ej-primario); text-decoration: underline; }
+.ej-aud-corte:hover small { color: var(--ej-secundario); }
+@media (min-width: 768px) {
+    .ej-tabla-aud { table-layout: fixed; width: 100%; }
+    .ej-tabla-aud .c-fecha { width: 15%; }
+    .ej-tabla-aud .c-usuario { width: 17%; }
+    .ej-tabla-aud .c-como { width: 13%; }
+    .ej-tabla-aud .c-resultado { width: 13%; }
+    .ej-tabla-aud .c-personas { width: 8%; }
+    .ej-tabla-aud .c-servicio { width: 10%; }
+    .ej-tabla-aud .c-corte { width: 14%; }
+    .ej-tabla-aud .c-ip { width: 10%; }
+    .ej-tabla-aud td, .ej-tabla-aud th { overflow: hidden; text-overflow: ellipsis; }
+}
+/* Filtro por defecto (por ejemplo, el período "Este mes"): se muestra pero no se quita */
+.ej-activo.ej-activo-fijo { cursor: default; padding-right: 10px; }
+.ej-activo.ej-activo-fijo:hover { background: #e6f6f4; color: #1d6f66; }
 
 /* ── Avisos ── */
 .ej-banda { border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; display: flex; gap: 10px; align-items: flex-start; }
@@ -102,6 +137,10 @@
 .ej-chip.MEDIANO    { background: var(--ej-mediano-bg); color: var(--ej-mediano); }
 .ej-chip.BAJO       { background: var(--ej-bajo-bg); color: var(--ej-bajo); }
 .ej-chip.PENDIENTE  { background: var(--ej-pendiente-bg); color: var(--ej-pendiente); }
+.ej-chip.ALTO       { background: var(--riesgo-alto-suave); color: var(--riesgo-alto-texto); }
+.ej-chip.MEDIANO    { background: var(--riesgo-mediano-suave); color: var(--riesgo-mediano-texto); }
+.ej-chip.BAJO       { background: var(--riesgo-bajo-suave); color: var(--riesgo-bajo-texto); }
+.ej-chip.PENDIENTE  { background: var(--riesgo-pendiente-suave); color: var(--riesgo-pendiente-texto); }
 .ej-chip.REVISAR    { background: #fff; color: var(--ej-pendiente); border: 1px dashed #9aa5b5; }
 .ej-chip.ok         { background: var(--ej-bajo-bg); color: var(--ej-bajo); }
 .ej-chip.mal        { background: var(--ej-alto-bg); color: var(--ej-alto); }
@@ -236,7 +275,12 @@ details.ej-datos .ej-tabla { margin-top: 8px; }
 .ej-tabla tfoot td { font-weight: 800; border-top: 2px solid var(--ej-borde); background: #fafbfc; }
 .ej-tabla tr.destacado td { background: #fff7f7; }
 .ej-tabla tr.destacado:hover td { background: #fff0f0; }
-.ej-tabla a { font-weight: 700; }
+/* Enlaces de las tablas (n° de corte, etc.): azul del panel, no el naranja de los enlaces del sistema */
+.ej-tabla a { font-weight: 700; color: var(--ej-secundario); text-decoration: none; }
+.ej-tabla a:not(.bl-btn):hover { color: var(--ej-primario); text-decoration: underline; }
+/* Los botones dentro de las tablas (Historial, Ficha, ver en el mapa) conservan su aspecto */
+.ej-tabla a.bl-btn, .ej-tabla .ep-acciones a { text-decoration: none; }
+.ej-tabla .ep-acciones a:hover { text-decoration: none; }
 .ej-tabla small { color: var(--text-muted); }
 .ej-vacio { padding: 18px; text-align: center; color: var(--text-muted); font-style: italic; }
 .ej-tabla tr[hidden] { display: none !important; }

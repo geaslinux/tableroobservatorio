@@ -35,22 +35,6 @@
     .pq-breadcrumb a:hover { color: var(--teal); }
     .pq-breadcrumb strong { color: var(--text-main); font-weight: 600; }
 
-    .pq-kpi-cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-    .pq-kpi-card {
-        background: var(--white); border-radius: 12px; border: 0.5px solid var(--border);
-        padding: 12px 14px 14px; min-width: 150px; text-align: center; flex: 1 1 150px;
-    }
-    .pq-kpi-card-label {
-        display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
-        padding: 4px 12px; border-radius: 14px; margin-bottom: 8px;
-        background: var(--teal); color: #fff; white-space: nowrap;
-    }
-    .pq-kpi-card.is-navy .pq-kpi-card-label { background: var(--navy); }
-    .pq-kpi-card-value {
-        background: #ececec; border-radius: 8px; padding: 9px 0;
-        font-size: 19px; font-weight: 700; color: var(--teal);
-    }
-    .pq-kpi-card.is-navy .pq-kpi-card-value { color: var(--navy); }
 
     .pq-panel { background: var(--white); border-radius: 12px; border: 0.5px solid var(--border); overflow: hidden; margin-bottom: 16px; }
     .pq-panel-header {
@@ -146,18 +130,10 @@
     </div>
 
     <!-- KPI CARDS -->
-    <div class="pq-kpi-cards">
-        <?php foreach ($totalPorEjercicio as $t): ?>
-        <div class="pq-kpi-card">
-            <span class="pq-kpi-card-label">EJERCICIO <?= esc($t['ejercicio']) ?></span>
-            <div class="pq-kpi-card-value"><?= number_format($t['total'], 0, ',', '.') ?></div>
-        </div>
-        <?php endforeach; ?>
-        <div class="pq-kpi-card is-navy">
-            <span class="pq-kpi-card-label">TOTAL GENERAL</span>
-            <div class="pq-kpi-card-value"><?= number_format($totalGeneral, 0, ',', '.') ?></div>
-        </div>
-    </div>
+    <?= view('partials/kpi_cards', ['tarjetas' => array_merge(
+        array_map(static fn ($t) => ['label' => 'Ejercicio ' . $t['ejercicio'], 'valor' => $t['total'], 'icono' => 'fa-calendar-alt', 'color' => 'teal'], $totalPorEjercicio),
+        [['label' => 'Total general', 'valor' => $totalGeneral, 'icono' => 'fa-procedures', 'color' => 'navy']]
+    )]) ?>
 
     <!-- PANEL PRINCIPAL -->
     <div class="pq-panel">

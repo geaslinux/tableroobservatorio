@@ -235,6 +235,23 @@ class ListaEsperaController extends BaseController
         $model = model('ListaEsperaModel')->withNombres();
         $this->aplicarFiltros($model);
 
+        // Región del hospital (filtro del panel de Internación)
+        $region = $this->request->getGet('region') ?? '';
+        if ($region !== '') $model->where('efector.region', $region);
+        // Complejidad quirúrgica (pastillas del panel): filas con pacientes de alguna complejidad elegida
+        $columnas = ['Alta' => 'comp_quirurgica_alta', 'Mediana' => 'comp_quirurgica_mediana', 'Baja' => 'comp_quirurgica_baja'];
+        $complejidades = filtro_lista('complejidad');
+        if ($complejidades) {
+            $model->groupStart();
+            foreach ($complejidades as $c) {
+                if (isset($columnas[$c])) $model->orWhere('lista_espera.' . $columnas[$c] . ' >', 0);
+                if ($c === 'Sin clasificar') {
+                    $model->orWhere('lista_espera.cantidad_pacientes > (COALESCE(lista_espera.comp_quirurgica_alta, 0) + COALESCE(lista_espera.comp_quirurgica_mediana, 0) + COALESCE(lista_espera.comp_quirurgica_baja, 0))', null, false);
+                }
+            }
+            $model->groupEnd();
+        }
+
         $registros = $model
             ->orderBy('lista_espera.ejercicio', 'DESC')
             ->orderBy('efector.nombre', 'ASC')

@@ -9,21 +9,49 @@ class InternacionVController extends BaseController
     // Pestañas del panel (clave => tabla principal)
     private const TABS = ['camas', 'salud', 'rend', 'uti', 'materno', 'capacidad'];
 
+    // Rangos del estándar ocupacional, en orden
+    private const ESTANDARES = ['≤ 30%', '31 - 59%', '60 - 84%', '≥ 85%'];
+
+    // Complejidad quirúrgica de la lista de espera: opción del filtro => columna (sin_clasificar se calcula)
+    private const COMPLEJIDADES = [
+        'Alta'           => 'alta',
+        'Mediana'        => 'mediana',
+        'Baja'           => 'baja',
+        'Sin clasificar' => 'sin_clasificar',
+    ];
+
+    // Filtros de varios valores (pastillas y desplegables múltiples) => tabla y columna donde se aplican.
+    // complejidad y estandar no son columnas: se aplican después de la consulta.
+    private const FILTROS_LISTA = [
+        'servicio'  => ['rh_materno' => 'rh_materno.servicio'],
+        'sector'    => ['rh_materno' => 'rh_materno.sector'],
+        'tipo'      => ['salud_mental_camas' => 'salud_mental_camas.tipo', 'capacidad_camas' => 'capacidad_camas.tipo'],
+        'modalidad' => ['salud_mental_camas' => 'salud_mental_camas.modalidad'],
+    ];
+
     // ─── Filtros ──────────────────────────────────────────────────────────
     // Mismos nombres de parámetro que los controllers de cada módulo,
     // así el Excel de cada pestaña respeta lo filtrado.
     private function leerFiltros(): array
     {
-        return [
+        $filtros = [
             'filtro_efector'   => $this->request->getGet('efector_id') ?? '',
             'filtro_region'    => $this->request->getGet('region')     ?? '',
             'filtro_ejercicio' => $this->request->getGet('ejercicio')  ?? '',
             'filtro_semestre'  => $this->request->getGet('semestre')   ?? '',
         ];
+        // Servicio y sector (RH Materno), tipo (Salud mental y Capacidad), modalidad (Salud mental),
+        // complejidad (Camas) y estándar ocupacional (Rendimiento y UTI): pueden venir varios
+        foreach (array_merge(array_keys(self::FILTROS_LISTA), ['complejidad', 'estandar']) as $campo) {
+            $filtros['filtro_' . $campo] = filtro_lista($campo);
+        }
+
+        return $filtros;
     }
 
-    // Tabla del módulo + efector, con filtros de hospital/región y (si corresponde) de período
-    private function builder($db, string $tabla, array $filtros, bool $conPeriodo = false)
+    // Tabla del módulo + efector, con filtros de hospital/región y (si corresponde) de período.
+    // $sinFiltro: filtro de lista que NO se aplica (para contar las opciones de su propio filtro)
+    private function builder($db, string $tabla, array $filtros, bool $conPeriodo = false, ?string $sinFiltro = null)
     {
         $builder = $db->table($tabla)
             ->join('efector', "efector.efector_id = {$tabla}.efector_id", 'left');
@@ -39,7 +67,24 @@ class InternacionVController extends BaseController
             }
         }
 
+        foreach (self::FILTROS_LISTA as $campo => $tablas) {
+            if (isset($tablas[$tabla]) && $campo !== $sinFiltro) {
+                aplicar_filtro_lista($builder, $tablas[$tabla], $filtros['filtro_' . $campo]);
+            }
+        }
+
         return $builder;
+    }
+
+    // Opciones de un filtro de lista con su cantidad, contadas con los demás filtros pero sin el propio
+    private function opciones($db, string $tabla, string $campo, string $suma, array $filtros, bool $conPeriodo = false): array
+    {
+        $expr = "COALESCE(NULLIF(TRIM(" . self::FILTROS_LISTA[$campo][$tabla] . "), ''), 'SIN DATO')";
+
+        return $this->builder($db, $tabla, $filtros, $conPeriodo, $campo)
+            ->select("{$expr} AS valor, {$suma} AS cantidad", false)
+            ->groupBy($expr, false)->orderBy('cantidad', 'DESC')
+            ->get()->getResultArray();
     }
 
     // Indicadores calculados desde las sumas (no se promedian porcentajes)
@@ -65,6 +110,47 @@ class InternacionVController extends BaseController
         return '≥ 85%';
     }
 
+    /**
+     * Hospitales cuyo % ocupacional (con los filtros dados) cae en alguno de los estándares elegidos.
+     * Lo usan el panel y el Excel de rendimiento: el estándar se calcula, no es una columna.
+     *
+     * @param array $f efector_id, ejercicio, region, semestre (valores simples, '' = sin filtro)
+     */
+    public static function efectoresConEstandar($db, string $tabla, array $estandares, array $f): array
+    {
+        $b = $db->table($tabla)->join('efector', "efector.efector_id = {$tabla}.efector_id", 'left')
+            ->select("{$tabla}.efector_id, COALESCE(SUM({$tabla}.paciente_dia), 0) AS paciente_dia, COALESCE(SUM({$tabla}.cama_disponible), 0) AS cama_disponible", false)
+            ->groupBy("{$tabla}.efector_id");
+        if (($f['efector_id'] ?? '') !== '') $b->where("{$tabla}.efector_id", $f['efector_id']);
+        if (($f['ejercicio'] ?? '') !== '')  $b->where("{$tabla}.ejercicio", $f['ejercicio']);
+        if (($f['semestre'] ?? '') !== '')   $b->where("{$tabla}.semestre", $f['semestre']);
+        if (($f['region'] ?? '') !== '')     $b->where('efector.region', $f['region']);
+
+        $ids = [];
+        foreach ($b->get()->getResultArray() as $fila) {
+            $ocup = (float) $fila['cama_disponible'] > 0 ? round($fila['paciente_dia'] * 100 / $fila['cama_disponible'], 1) : 0;
+            if (in_array(self::estandar($ocup), $estandares, true)) $ids[] = (int) $fila['efector_id'];
+        }
+
+        return $ids;
+    }
+
+    // Egresos e indicadores por período (ejercicio · semestre), para la tarjeta de desglose
+    private function porPeriodo($db, string $tabla, array $filtros, string $sumas, ?array $efectores = null): array
+    {
+        $b = $this->builder($db, $tabla, $filtros, true);
+        if ($efectores !== null) $b->whereIn("{$tabla}.efector_id", $efectores ?: [0]);
+        $filas = $b->select("CONCAT({$tabla}.ejercicio, ' · ', COALESCE(NULLIF(TRIM({$tabla}.semestre), ''), 'SIN DATO')) AS periodo, {$sumas}", false)
+            ->groupBy("{$tabla}.ejercicio, {$tabla}.semestre")
+            ->orderBy("{$tabla}.ejercicio", 'ASC')->orderBy("{$tabla}.semestre", 'ASC')
+            ->get()->getResultArray();
+        foreach ($filas as &$f) {
+            $f = array_merge($f, $this->indicadores($f));
+        }
+
+        return $filas;
+    }
+
     // Rendimiento hospitalario (general y UTI comparten estructura)
     private function datosRendimiento($db, string $tabla, array $filtros): array
     {
@@ -77,31 +163,47 @@ class InternacionVController extends BaseController
             COALESCE(SUM({$tabla}.cama_disponible), 0) AS cama_disponible
         ";
 
-        $total = $this->builder($db, $tabla, $filtros, true)->select($sumas, false)->get()->getRowArray() ?? [];
-        $kpi   = array_merge(array_map('intval', $total), $this->indicadores($total));
-
-        $filas = $this->builder($db, $tabla, $filtros, true)
-            ->select("efector.nombre AS hospital, {$sumas}", false)
+        $todas = $this->builder($db, $tabla, $filtros, true)
+            ->select("{$tabla}.efector_id, efector.nombre AS hospital, {$sumas}", false)
             ->groupBy("{$tabla}.efector_id, efector.nombre")
             ->get()->getResultArray();
 
+        // Estándar de cada hospital y opciones del filtro (con la cantidad de hospitales de cada rango)
         $porEstandar = [];
-        foreach ($filas as &$f) {
+        foreach ($todas as &$f) {
             $f = array_merge($f, $this->indicadores($f));
             $f['estandar'] = self::estandar($f['ocupacion']);
             $porEstandar[$f['estandar']] = ($porEstandar[$f['estandar']] ?? 0) + 1;
         }
         unset($f);
-
-        usort($filas, function ($a, $b) { return $b['ocupacion'] <=> $a['ocupacion']; });
-
-        // Orden fijo de los rangos para la dona
-        $estandares = [];
-        foreach (['≤ 30%', '31 - 59%', '60 - 84%', '≥ 85%'] as $e) {
-            if (!empty($porEstandar[$e])) $estandares[] = ['estandar' => $e, 'cantidad' => $porEstandar[$e]];
+        $opcionesEstandar = [];
+        foreach (self::ESTANDARES as $e) {
+            if (!empty($porEstandar[$e])) $opcionesEstandar[] = ['valor' => $e, 'cantidad' => $porEstandar[$e]];
         }
 
-        return ['kpi' => $kpi, 'filas' => $filas, 'estandares' => $estandares];
+        // Filtro de estándar: solo los hospitales de los rangos elegidos
+        $elegidos = $filtros['filtro_estandar'];
+        $filas = $elegidos ? array_values(array_filter($todas, static fn ($f) => in_array($f['estandar'], $elegidos, true))) : $todas;
+        usort($filas, static fn ($a, $b) => $b['ocupacion'] <=> $a['ocupacion']);
+
+        // Totales e indicadores de los hospitales que quedan (desde las sumas)
+        $total = [];
+        foreach (['egresos', 'altas', 'defuncion', 'dias_estada', 'paciente_dia', 'cama_disponible'] as $c) {
+            $total[$c] = array_sum(array_column($filas, $c));
+        }
+        $kpi = array_merge(array_map('intval', $total), $this->indicadores($total));
+        $kpi['hospitales'] = count($filas);
+
+        // Dona: hospitales por estándar (de los que quedan)
+        $estandares = [];
+        foreach (self::ESTANDARES as $e) {
+            $n = count(array_filter($filas, static fn ($f) => $f['estandar'] === $e));
+            if ($n) $estandares[] = ['estandar' => $e, 'cantidad' => $n];
+        }
+
+        $periodos = $this->porPeriodo($db, $tabla, $filtros, $sumas, $elegidos ? array_column($filas, 'efector_id') : null);
+
+        return ['kpi' => $kpi, 'filas' => $filas, 'estandares' => $estandares, 'opcionesEstandar' => $opcionesEstandar, 'periodos' => $periodos];
     }
 
     public function internacionv()
@@ -134,16 +236,8 @@ class InternacionVController extends BaseController
         sort($semestres);
 
         // ══ 1. CAMAS HOSPITALARIAS (lista de espera quirúrgica) ═════════
-        $esperaKpi = $this->builder($db, 'lista_espera', $filtros, true)
-            ->select('
-                COALESCE(SUM(lista_espera.cantidad_pacientes), 0)      AS pacientes,
-                COALESCE(SUM(lista_espera.comp_quirurgica_alta), 0)    AS alta,
-                COALESCE(SUM(lista_espera.comp_quirurgica_mediana), 0) AS mediana,
-                COALESCE(SUM(lista_espera.comp_quirurgica_baja), 0)    AS baja
-            ', false)
-            ->get()->getRowArray();
-        $esperaKpi = array_map('intval', $esperaKpi ?? []);
-
+        // La complejidad son columnas: el filtro se aplica después de la consulta.
+        // Los pacientes de cada fila pasan a ser la suma de las complejidades elegidas.
         $esperaFilas = $this->builder($db, 'lista_espera', $filtros, true)
             ->join('especialidad', 'especialidad.especialidad_id = lista_espera.especialidad_id', 'left')
             ->select("
@@ -159,12 +253,33 @@ class InternacionVController extends BaseController
             ->orderBy('pacientes', 'DESC')
             ->get()->getResultArray();
 
-        $esperaPorHospital = $this->builder($db, 'lista_espera', $filtros, true)
-            ->select('efector.nombre AS hospital, SUM(lista_espera.cantidad_pacientes) AS pacientes')
-            ->groupBy('lista_espera.efector_id, efector.nombre')
-            ->having('pacientes >', 0)
-            ->orderBy('pacientes', 'DESC')
-            ->get()->getResultArray();
+        $complejidades = $filtros['filtro_complejidad'] ?: array_keys(self::COMPLEJIDADES);
+        $opcionesComplejidad = array_fill_keys(array_keys(self::COMPLEJIDADES), 0);
+        foreach ($esperaFilas as &$f) {
+            foreach (['pacientes', 'alta', 'mediana', 'baja'] as $c) $f[$c] = (int) $f[$c];
+            $f['sin_clasificar'] = max(0, $f['pacientes'] - $f['alta'] - $f['mediana'] - $f['baja']);
+            foreach (self::COMPLEJIDADES as $nombre => $col) {
+                $opcionesComplejidad[$nombre] += $f[$col];
+                if (!in_array($nombre, $complejidades, true)) $f[$col] = 0;
+            }
+            $f['pacientes'] = $f['alta'] + $f['mediana'] + $f['baja'] + $f['sin_clasificar'];
+        }
+        unset($f);
+        $esperaFilas = array_values(array_filter($esperaFilas, static fn ($f) => $f['pacientes'] > 0));
+        usort($esperaFilas, static fn ($a, $b) => $b['pacientes'] <=> $a['pacientes']);
+
+        $esperaKpi = ['pacientes' => 0, 'alta' => 0, 'mediana' => 0, 'baja' => 0, 'sin_clasificar' => 0];
+        $esperaPorHospital = [];
+        foreach ($esperaFilas as $f) {
+            foreach ($esperaKpi as $c => $v) $esperaKpi[$c] += $f[$c];
+            $esperaPorHospital[$f['hospital']] = ($esperaPorHospital[$f['hospital']] ?? 0) + $f['pacientes'];
+        }
+        arsort($esperaPorHospital);
+        $esperaPorHospital = array_map(static fn ($h, $p) => ['hospital' => $h, 'pacientes' => $p], array_keys($esperaPorHospital), $esperaPorHospital);
+        $opcionesComplejidad = array_values(array_filter(
+            array_map(static fn ($n, $c) => ['valor' => $n, 'cantidad' => $c], array_keys($opcionesComplejidad), $opcionesComplejidad),
+            static fn ($o) => $o['cantidad'] > 0
+        ));
 
         // ══ 2. SALUD MENTAL CAMAS ═══════════════════════════════════════
         $saludKpi = $this->builder($db, 'salud_mental_camas', $filtros)
@@ -198,6 +313,10 @@ class InternacionVController extends BaseController
             $saludPorTipo[$f['tipo']] = ($saludPorTipo[$f['tipo']] ?? 0) + $f['total'];
         }
         unset($f);
+
+        $camasSalud = 'COALESCE(SUM(COALESCE(salud_mental_camas.cb_adultos, 0) + COALESCE(salud_mental_camas.cb_pediatricos, 0)), 0)';
+        $opcionesTipoSalud = $this->opciones($db, 'salud_mental_camas', 'tipo', $camasSalud, $filtros);
+        $opcionesModalidad = $this->opciones($db, 'salud_mental_camas', 'modalidad', $camasSalud, $filtros);
 
         // ══ 3 y 4. RENDIMIENTO HOSPITALARIO (general y UTI) ═════════════
         $rend = $this->datosRendimiento($db, 'rendimiento_hospitalario', $filtros);
@@ -234,6 +353,10 @@ class InternacionVController extends BaseController
             $maternoPorServicio[$f['servicio']] = ($maternoPorServicio[$f['servicio']] ?? 0) + (int) $f['egresos'];
         }
         unset($f);
+
+        $opcionesServicio  = $this->opciones($db, 'rh_materno', 'servicio', 'COALESCE(SUM(rh_materno.total_egresos), 0)', $filtros, true);
+        $opcionesSector    = $this->opciones($db, 'rh_materno', 'sector', 'COALESCE(SUM(rh_materno.total_egresos), 0)', $filtros, true);
+        $maternoPeriodos   = $this->porPeriodo($db, 'rh_materno', $filtros, $sumasMaterno);
 
         // ══ 6. CAPACIDAD DE CAMAS ═══════════════════════════════════════
         $capacidadKpi = $this->builder($db, 'capacidad_camas', $filtros)
@@ -272,6 +395,7 @@ class InternacionVController extends BaseController
             $capacidadPorTipo[$f['tipo']] = ($capacidadPorTipo[$f['tipo']] ?? 0) + (int) $f['disponibles'];
         }
         ksort($capacidadPorRegion);
+        $opcionesTipoCapacidad = $this->opciones($db, 'capacidad_camas', 'tipo', 'COALESCE(SUM(capacidad_camas.camas_disponibles), 0)', $filtros);
 
         // Pestaña visible
         $tab = in_array($this->request->getGet('tab'), self::TABS, true) ? $this->request->getGet('tab') : 'camas';
@@ -286,11 +410,14 @@ class InternacionVController extends BaseController
             'esperaKpi'          => $esperaKpi,
             'esperaFilas'        => $esperaFilas,
             'esperaPorHospital'  => $esperaPorHospital,
+            'opcionesComplejidad' => $opcionesComplejidad,
 
             'saludKpi'           => $saludKpi,
             'saludFilas'         => $saludFilas,
             'saludPorModalidad'  => $saludPorModalidad,
             'saludPorTipo'       => $saludPorTipo,
+            'opcionesTipoSalud'  => $opcionesTipoSalud,
+            'opcionesModalidad'  => $opcionesModalidad,
 
             'rend'               => $rend,
             'uti'                => $uti,
@@ -298,11 +425,15 @@ class InternacionVController extends BaseController
             'maternoKpi'         => $maternoKpi,
             'maternoFilas'       => $maternoFilas,
             'maternoPorServicio' => $maternoPorServicio,
+            'maternoPeriodos'    => $maternoPeriodos,
+            'opcionesServicio'   => $opcionesServicio,
+            'opcionesSector'     => $opcionesSector,
 
             'capacidadKpi'       => $capacidadKpi,
             'capacidadFilas'     => $capacidadFilas,
             'capacidadPorRegion' => $capacidadPorRegion,
             'capacidadPorTipo'   => $capacidadPorTipo,
+            'opcionesTipoCapacidad' => $opcionesTipoCapacidad,
         ]));
     }
 }

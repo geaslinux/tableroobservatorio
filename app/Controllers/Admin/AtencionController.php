@@ -20,20 +20,21 @@ class AtencionController extends BaseController
     private function aplicarFiltros($model, $ejercicios = [])
     {
         $ejercicioRaw   = $this->request->getGet('ejercicio'); // null = no vino en la URL
-        $filtro_mes     = $this->request->getGet('mes')    ?? '';
+        // Mes y ejercicio admiten varios valores (desplegable múltiple y pastillas de los gráficos)
+        $filtro_mes     = filtro_lista('mes');
         $filtro_estado  = $this->request->getGet('estado') ?? '';
 
         // Si el parámetro "ejercicio" NO vino en la URL (carga directa, sin submit del form)
         // usamos como default el último ejercicio cargado. Si vino (aunque sea vacío = "Todos"),
         // respetamos lo que eligió el usuario.
         if ($ejercicioRaw === null) {
-            $filtro_ejercicio = $ejercicios[0] ?? '';
+            $filtro_ejercicio = isset($ejercicios[0]) ? [(string) $ejercicios[0]] : [];
         } else {
-            $filtro_ejercicio = $ejercicioRaw;
+            $filtro_ejercicio = filtro_lista('ejercicio');
         }
 
-        if ($filtro_ejercicio !== '') $model->where('ejercicio', $filtro_ejercicio);
-        if ($filtro_mes)              $model->where('mes', $filtro_mes);
+        aplicar_filtro_lista($model, 'ejercicio', $filtro_ejercicio);
+        aplicar_filtro_lista($model, 'mes', $filtro_mes);
 
         if ($filtro_estado != '') {
             $model->where('estado', $filtro_estado);
@@ -45,12 +46,12 @@ class AtencionController extends BaseController
     }
 
     // Mismo criterio de filtros pero para query builder crudo ($db->table), usado en KPIs/stats
-    private function statsBuilder($db, $filtro_ejercicio, $filtro_mes, $filtro_estado)
+    private function statsBuilder($db, array $filtro_ejercicio, array $filtro_mes, $filtro_estado)
     {
         $builder = $db->table('atencion');
 
-        if ($filtro_ejercicio !== '') $builder->where('ejercicio', $filtro_ejercicio);
-        if ($filtro_mes)              $builder->where('mes', $filtro_mes);
+        aplicar_filtro_lista($builder, 'ejercicio', $filtro_ejercicio);
+        aplicar_filtro_lista($builder, 'mes', $filtro_mes);
 
         if ($filtro_estado != '') {
             $builder->where('estado', $filtro_estado);
@@ -122,15 +123,39 @@ class AtencionController extends BaseController
         // Ejercicios a comparar en el gráfico de barras:
         // - si hay un ejercicio filtrado (incluido el default), comparamos solo ese
         // - si el usuario eligió "Todos", comparamos los últimos 2 (como antes)
-        $statsEjercicios = ($filtro_ejercicio !== '')
-        ? [$filtro_ejercicio]
-        : $ejercicios;
+        $statsEjercicios = $filtro_ejercicio !== [] ? $filtro_ejercicio : $ejercicios;
+
+        // Opciones de las pastillas con su cantidad: cada filtro se calcula sin sí mismo,
+        // así las opciones desmarcadas siguen a la vista para volver a marcarlas
+        $opcionesEjercicio = array_map(static fn ($r) => ['valor' => (string) $r['ejercicio'], 'cantidad' => (int) $r['cantidad']],
+            $this->statsBuilder($db, [], $filtro_mes, $filtro_estado)
+                ->select('ejercicio, SUM(total) AS cantidad')->groupBy('ejercicio')->orderBy('ejercicio', 'ASC')
+                ->get()->getResultArray());
+        $porMes = [];
+        foreach ($this->statsBuilder($db, $filtro_ejercicio, [], $filtro_estado)
+                     ->select('mes, SUM(total) AS cantidad')->groupBy('mes')->get()->getResultArray() as $r) {
+            $porMes[$r['mes']] = (int) $r['cantidad'];
+        }
+        $opcionesMes = [];
+        foreach ($this->mesesValidos as $m) {
+            if (isset($porMes[$m])) $opcionesMes[] = ['valor' => $m, 'cantidad' => $porMes[$m]];
+        }
+
+        // Tarjetas: atenciones por ejercicio (con su detalle) y promedio mensual
+        $porEjercicio = $this->statsBuilder($db, $filtro_ejercicio, $filtro_mes, $filtro_estado)
+            ->select('ejercicio, SUM(total) AS total, SUM(atenciones_base) AS base, SUM(asistidos_coberturas) AS asistidos, COUNT(DISTINCT mes) AS meses')
+            ->groupBy('ejercicio')->orderBy('ejercicio', 'DESC')
+            ->get()->getResultArray();
+        $mesesConDatos = array_sum(array_map(static fn ($f) => (int) $f['meses'], $porEjercicio));
+        $promedioMensual = $mesesConDatos > 0
+            ? (int) round(array_sum(array_map(static fn ($f) => (int) $f['total'], $porEjercicio)) / $mesesConDatos)
+            : null;
 
         $statsBarras = [];
         $statsTorta  = [];
 
         if (!empty($statsEjercicios)) {
-            $statsBarras = $this->statsBuilder($db, '', $filtro_mes, $filtro_estado)
+            $statsBarras = $this->statsBuilder($db, [], $filtro_mes, $filtro_estado)
                 ->whereIn('ejercicio', $statsEjercicios)
                 ->select('mes, ejercicio, SUM(total) as cantidad')
                 ->groupBy('mes, ejercicio')
@@ -138,7 +163,7 @@ class AtencionController extends BaseController
                 ->orderBy("FIELD(mes,{$ordenMeses})", '')
                 ->get()->getResultArray();
 
-            $statsTorta = $this->statsBuilder($db, '', $filtro_mes, $filtro_estado)
+            $statsTorta = $this->statsBuilder($db, [], $filtro_mes, $filtro_estado)
                 ->whereIn('ejercicio', $statsEjercicios)
                 ->select('ejercicio, SUM(total) as total')
                 ->groupBy('ejercicio')
@@ -180,6 +205,10 @@ class AtencionController extends BaseController
             'statsBarras'               => $statsBarras,
             'statsEjercicios'           => $statsEjercicios,
             'statsTorta'                => $statsTorta,
+            'opcionesEjercicio'         => $opcionesEjercicio,
+            'opcionesMes'               => $opcionesMes,
+            'porEjercicio'              => $porEjercicio,
+            'promedioMensual'           => $promedioMensual,
             'nuevas'                    => $nuevas,
             'modificadas'               => $modificadas,
             'ultimaVista'               => $ultimaVista,

@@ -17,13 +17,16 @@ class RhMaternoController extends BaseController
         $filtro_efector   = $this->request->getGet('efector_id') ?? '';
         $filtro_ejercicio = $this->request->getGet('ejercicio')  ?? '';
         $filtro_semestre  = $this->request->getGet('semestre')   ?? '';
-        $filtro_servicio  = $this->request->getGet('servicio')   ?? '';
+        // Servicio y sector pueden venir varios (pastillas del panel de Internación)
+        $servicios        = filtro_lista('servicio');
+        $filtro_servicio  = count($servicios) === 1 ? $servicios[0] : '';
         $filtro_region    = $this->request->getGet('region')     ?? '';
 
         if ($filtro_efector)   $model->where('rh_materno.efector_id', $filtro_efector);
         if ($filtro_ejercicio) $model->where('rh_materno.ejercicio', $filtro_ejercicio);
         if ($filtro_semestre)  $model->where('rh_materno.semestre', $filtro_semestre);
-        if ($filtro_servicio)  $model->where('rh_materno.servicio', $filtro_servicio);
+        aplicar_filtro_lista($model, 'rh_materno.servicio', $servicios);
+        aplicar_filtro_lista($model, 'rh_materno.sector', filtro_lista('sector'));
         if ($filtro_region)    $model->where('efector.region', $filtro_region);
 
         return compact('filtro_efector', 'filtro_ejercicio', 'filtro_semestre', 'filtro_servicio', 'filtro_region');

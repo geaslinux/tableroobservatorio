@@ -210,12 +210,12 @@
 
 <?php
     // Parámetros de filtro para el link de exportación
-    $queryFiltros = http_build_query(array_filter([
-        'anio'        => $filtro_anio,
-        'semestre'    => $filtro_semestre,
-        'efector_id'  => $filtro_efector,
-        'servicio_id' => $filtro_servicio,
-    ], 'strlen'));
+    // (año, servicio y región pueden ser varios: los mismos filtros que las pastillas)
+    $paramsExcel = array_filter(['semestre' => $filtro_semestre, 'efector_id' => $filtro_efector], 'strlen');
+    foreach (['anio' => $filtro_anio, 'servicio_id' => $filtro_servicio, 'region' => $filtro_region] as $param => $valores) {
+        if ($valores) $paramsExcel[$param] = $valores;
+    }
+    $queryFiltros = http_build_query($paramsExcel);
     $queryFiltros = $queryFiltros !== '' ? '?' . $queryFiltros : '';
 
     $fmt = function ($n) { return number_format((int) $n, 0, ',', '.'); };
@@ -266,12 +266,7 @@
                 <!-- AÑO -->
                 <div class="ml-filtro-group">
                     <span class="ml-filtro-label">Año</span>
-                    <select name="anio" class="ml-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($anios as $a): ?>
-                            <option value="<?= esc($a) ?>" <?= $filtro_anio == $a ? 'selected' : '' ?>><?= esc($a) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('anio', array_map(static fn ($a) => ['valor' => $a], $anios), $filtro_anio) ?>
                 </div>
                 <!-- SEMESTRE -->
                 <div class="ml-filtro-group">
@@ -296,12 +291,12 @@
                 <!-- SERVICIO -->
                 <div class="ml-filtro-group">
                     <span class="ml-filtro-label">Servicio</span>
-                    <select name="servicio_id" class="ml-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($servicios as $s): ?>
-                            <option value="<?= esc($s['servicio_id']) ?>" <?= $filtro_servicio == $s['servicio_id'] ? 'selected' : '' ?>><?= esc($s['nombre']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('servicio_id', array_map(static fn ($s) => ['valor' => $s['servicio_id'], 'texto' => $s['nombre']], $servicios), $filtro_servicio) ?>
+                </div>
+                <!-- REGIÓN (del hospital) -->
+                <div class="ml-filtro-group">
+                    <span class="ml-filtro-label">Región</span>
+                    <?= select_lista('region', $opcionesRegion, $filtro_region, 'ml-filtro-select', 'Todas') ?>
                 </div>
                 <!-- ACCIONES -->
                 <div class="ml-filtro-group">
@@ -349,7 +344,28 @@
                     <div class="ml-kpi-value"><?= $fmt($kpi['promedio'] ?? 0) ?></div>
                 </div>
             </div>
+            <?php if (!empty($kpi['servicio_top'])): ?>
+            <div class="ml-kpi-card kpi-teal">
+                <div class="ml-kpi-icon"><i class="fas fa-trophy"></i></div>
+                <div class="ml-kpi-content">
+                    <div class="ml-kpi-label">Servicio con más atenciones</div>
+                    <div class="ml-kpi-value"><?= $fmt($kpi['servicio_top']['total']) ?></div>
+                    <div class="ml-kpi-sub" title="<?= esc($kpi['servicio_top']['servicio'], 'attr') ?>"><?= esc($kpi['servicio_top']['servicio']) ?></div>
+                </div>
+            </div>
+            <?php endif; ?>
+            <?php if (!empty($kpi['hospital_top'])): ?>
+            <div class="ml-kpi-card kpi-blue">
+                <div class="ml-kpi-icon"><i class="fas fa-hospital-alt"></i></div>
+                <div class="ml-kpi-content">
+                    <div class="ml-kpi-label">Hospital con más atenciones</div>
+                    <div class="ml-kpi-value"><?= $fmt($kpi['hospital_top']['cantidad']) ?></div>
+                    <div class="ml-kpi-sub" title="<?= esc($kpi['hospital_top']['hospital'], 'attr') ?>"><?= esc($kpi['hospital_top']['hospital']) ?></div>
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
+
 
         <!-- ── PESTAÑAS ── -->
         <div class="ml-tabs" role="tablist">
@@ -370,11 +386,12 @@
                         <i class="fas fa-eye-slash"></i> <span>Ocultar estadísticas</span>
                     </button>
                 </div>
-                <div class="ml-stats-body">
+                <!-- pg-layout: tabla 40% / gráficos 60% (public/css/panel-graficos.css) -->
+                <div class="ml-stats-body pg-layout">
                     <!-- Tabla detalle -->
                     <div class="ml-stats-table-wrap">
                         <div class="ml-chart-title" style="text-align:left;">Atenciones por servicio / año</div>
-                        <table class="ml-stats-table">
+                        <table class="ml-stats-table" id="tablaServicios" data-pg-paginar="10">
                             <thead>
                                 <tr>
                                     <th>Servicio</th>
@@ -384,7 +401,7 @@
                             </thead>
                             <tbody>
                                 <?php if (empty($tablaServicios)): ?>
-                                    <tr><td colspan="<?= count($aniosGrafico) + 2 ?>Sin atenciones de guardia por servicio para los filtros elegidos</td></tr>
+                                    <tr><td colspan="<?= count($aniosGrafico) + 2 ?>" class="ml-stats-vacio">Sin atenciones de guardia por servicio para los filtros elegidos</td></tr>
                                 <?php endif; ?>
                                 <?php foreach ($tablaServicios as $s): ?>
                                 <tr>
@@ -406,18 +423,29 @@
                         </table>
                     </div>
 
-                    <!-- Gráficos apilados: barras arriba, dona abajo -->
-                    <div class="ml-stats-graficos">
-                        <!-- Barras comparativas por año -->
-                        <div class="ml-chart-box">
+                    <!-- Un gráfico a la vez: los botones cambian entre barras y dona (public/js/panel-graficos.js) -->
+                    <div class="pg-switch-wrap" data-pg-switch>
+                        <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                            <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="barras">
+                                <i class="fas fa-chart-bar"></i> Comparativo por año
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="dona">
+                                <i class="fas fa-chart-pie"></i> Distribución por servicio
+                            </button>
+                        </div>
+
+                        <!-- Barras comparativas por año; pastillas por año (series de las barras) -->
+                        <div class="ml-chart-box pg-vista is-active" data-pg-vista="barras">
                             <div class="ml-chart-title">Comparativo por servicio y año</div>
+                            <div class="pg-pills" id="pastillasAnio" role="group" aria-label="Filtrar por año"></div>
                             <div class="ml-chart-canvas" style="height:440px;"><canvas id="chartServicioAnio"></canvas></div>
                         </div>
 
-                        <!-- Dona distribución por servicio -->
-                        <div class="ml-chart-box">
+                        <!-- Dona distribución por servicio; pastillas por servicio (filtran la dona, las barras y la tabla) -->
+                        <div class="ml-chart-box pg-vista" data-pg-vista="dona">
                             <div class="ml-chart-title">Distribución por servicio</div>
-                            <div class="ml-chart-canvas"><canvas id="chartServicioDona"></canvas></div>
+                            <div class="pg-pills" id="pastillasServicio" role="group" aria-label="Filtrar por servicio"></div>
+                            <div class="ml-chart-canvas pg-dona"><canvas id="chartServicioDona"></canvas></div>
                         </div>
                     </div>
                 </div>
@@ -433,11 +461,12 @@
                         <i class="fas fa-eye-slash"></i> <span>Ocultar estadísticas</span>
                     </button>
                 </div>
-                <div class="ml-stats-body">
+                <!-- pg-layout: tabla 40% / gráficos 60% (public/css/panel-graficos.css) -->
+                <div class="ml-stats-body pg-layout">
                     <!-- Tabla detalle -->
                     <div class="ml-stats-table-wrap">
                         <div class="ml-chart-title" style="text-align:left;">Atenciones por hospital</div>
-                        <table class="ml-stats-table">
+                        <table class="ml-stats-table" id="tablaHospitales" data-pg-paginar="10">
                             <thead>
                                 <tr><th>Hospital</th><th>Región</th><th class="num">Atenciones</th><th class="num">%</th></tr>
                             </thead>
@@ -462,18 +491,30 @@
                         </table>
                     </div>
 
-                    <!-- Gráficos apilados: dona arriba, barras abajo -->
-                    <div class="ml-stats-graficos">
-                        <!-- Dona por región -->
-                        <div class="ml-chart-box">
-                            <div class="ml-chart-title">Distribución por región</div>
-                            <div class="ml-chart-canvas"><canvas id="chartRegion"></canvas></div>
+                    <!-- Un gráfico a la vez: los botones cambian entre barras y dona (public/js/panel-graficos.js) -->
+                    <div class="pg-switch-wrap" data-pg-switch>
+                        <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                            <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="barras">
+                                <i class="fas fa-chart-bar"></i> Atenciones por hospital
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="dona">
+                                <i class="fas fa-chart-pie"></i> Distribución por región
+                            </button>
                         </div>
 
+                        <!-- Pastillas por región (porciones de la dona): filtran la tabla, las barras y la dona -->
+                        <div class="pg-pills" id="pastillasRegion" role="group" aria-label="Filtrar por región"></div>
+
                         <!-- Barras horizontales por hospital -->
-                        <div class="ml-chart-box">
+                        <div class="ml-chart-box pg-vista is-active" data-pg-vista="barras">
                             <div class="ml-chart-title">Atenciones por hospital</div>
                             <div class="ml-chart-canvas" style="height:<?= $altoHospitales ?>px;"><canvas id="chartHospitales"></canvas></div>
+                        </div>
+
+                        <!-- Dona por región -->
+                        <div class="ml-chart-box pg-vista" data-pg-vista="dona">
+                            <div class="ml-chart-title">Distribución por región</div>
+                            <div class="ml-chart-canvas pg-dona"><canvas id="chartRegion"></canvas></div>
                         </div>
                     </div>
                 </div>
@@ -497,6 +538,30 @@
     var tablaServicios  = <?= json_encode($tablaServicios) ?>;
     var tablaHospitales = <?= json_encode($tablaHospitales) ?>;
     var porRegion       = <?= json_encode($porRegion) ?>;
+
+    // Filtros de varios valores: opciones completas (con su cantidad) y las elegidas.
+    // Las pastillas muestran todas las opciones, también las desmarcadas, para poder volver a marcarlas.
+    var opcionesAnio     = <?= json_encode($opcionesAnio) ?>;
+    var opcionesServicio = <?= json_encode($opcionesServicio) ?>;
+    var opcionesRegion   = <?= json_encode($opcionesRegion) ?>;
+    var filtrosLista = {
+        anio:        <?= json_encode($filtro_anio) ?>,
+        servicio_id: <?= json_encode($filtro_servicio) ?>,
+        region:      <?= json_encode($filtro_region) ?>
+    };
+    // Color fijo de una opción según su lugar en la lista completa (por valor o por texto)
+    function colorOpcion(opciones, clave, campo) {
+        var i = opciones.map(function (o) { return String(o[campo || 'valor']); }).indexOf(String(clave));
+        return chartPalette[(i < 0 ? 0 : i) % chartPalette.length];
+    }
+    // Pastillas de filtro real (public/js/panel-graficos.js): al hacer clic se recarga con el filtro
+    function pastillas(contenedor, param, opciones, colorDe, graficos) {
+        if (!window.PanelGraficos) return;
+        PanelGraficos.pastillasFiltro({
+            pastillas: contenedor, param: param, seleccion: filtrosLista[param], ocultarLeyenda: graficos,
+            opciones: opciones.map(function (o) { return { valor: o.valor, texto: o.texto || String(o.valor), color: colorDe(o), cantidad: Number(o.cantidad) || 0 }; })
+        });
+    }
 
     // Paleta común de los gráficos (public/js/dashboard-colors.js)
     var paleta = chartPalette;
@@ -568,7 +633,8 @@
         }
     };
 
-    function crearDona(canvasId, etiquetas, valores, mensajeSinDatos) {
+    // colorDe (opcional): function (etiqueta) => color; así cada porción tiene el mismo color que su pastilla
+    function crearDona(canvasId, etiquetas, valores, mensajeSinDatos, colorDe) {
         if (sinDatos(valores)) { mostrarSinDatos(canvasId, mensajeSinDatos); return; }
 
         // Las secciones de menos del 2% se agrupan en "Otros": son ilegibles en la dona
@@ -591,7 +657,7 @@
                 labels: etiq,
                 datasets: [{
                     data: vals,
-                    backgroundColor: etiq.map(function (e, i) { return e === 'OTROS' ? dashboardColors.slate : paleta[i % paleta.length]; }),
+                    backgroundColor: etiq.map(function (e, i) { return e === 'OTROS' ? dashboardColors.slate : (colorDe ? colorDe(e) : paleta[i % paleta.length]); }),
                     borderColor: '#ffffff',
                     borderWidth: seccionesConDatos > 1 ? 3 : 0,
                     hoverOffset: seccionesConDatos > 1 ? 8 : 0,
@@ -618,7 +684,7 @@
                         color: window.colorEtiqueta || '#1d2b3c', // blanco u oscuro según el segmento (dashboard-colors.js)
                         font: { weight: 'bold', size: 12 },
                         formatter: function (value, ctx) {
-                            var total = ctx.chart.data.datasets[0].data.reduce(function (a, b) { return a + b; }, 0);
+                            var total = totalVisible(ctx.chart);   // solo las porciones visibles (las desmarcadas en las pastillas no cuentan)
                             if (total === 0) return '';
                             var pct = Math.round((value / total) * 100);
                             return pct > 4 ? pct + '%' : '';
@@ -684,8 +750,19 @@
             'chartServicioDona',
             tablaServicios.map(function (s) { return s.servicio; }),
             tablaServicios.map(function (s) { return s.total; }),
-            'Sin atenciones de guardia por servicio para los filtros elegidos'
+            'Sin atenciones de guardia por servicio para los filtros elegidos',
+            function (nombre) { return colorOpcion(opcionesServicio, nombre, 'texto'); }
         );
+
+        // Nombres de los servicios en dos líneas en el eje de las barras
+        var barrasServ = Chart.getChart(document.getElementById('chartServicioAnio'));
+        if (barrasServ && window.PanelGraficos) {
+            barrasServ.data.labels = barrasServ.data.labels.map(PanelGraficos.enDosLineas);
+            barrasServ.update();
+        }
+        // Pastillas de filtro real: año (series de las barras) y servicio (dona)
+        pastillas('pastillasAnio', 'anio', opcionesAnio, function (o) { return colorAnio(o.valor); }, ['chartServicioAnio']);
+        pastillas('pastillasServicio', 'servicio_id', opcionesServicio, function (o) { return colorOpcion(opcionesServicio, o.valor); }, ['chartServicioDona']);
     }
 
     // ══ Gráficos POR HOSPITAL ══
@@ -738,8 +815,19 @@
             'chartRegion',
             porRegion.map(function (r) { return r.region; }),
             porRegion.map(function (r) { return parseInt(r.cantidad, 10); }),
-            'Sin atenciones de guardia por región para los filtros elegidos'
+            'Sin atenciones de guardia por región para los filtros elegidos',
+            function (region) { return colorOpcion(opcionesRegion, region); }
         );
+
+        // Nombres de los hospitales en dos líneas en el eje de las barras
+        var barrasHosp = Chart.getChart(document.getElementById('chartHospitales'));
+        if (barrasHosp && window.PanelGraficos) {
+            barrasHosp.data.labels = barrasHosp.data.labels.map(PanelGraficos.enDosLineas);
+            barrasHosp.update();
+        }
+        // Pastillas de filtro real por región: al hacer clic se recarga con el filtro
+        // (cambian la tabla, las barras por hospital, la dona, las tarjetas y el Excel)
+        pastillas('pastillasRegion', 'region', opcionesRegion, function (o) { return colorOpcion(opcionesRegion, o.valor); }, ['chartRegion']);
     }
 
     // ══ Pestañas: Por servicio / Por hospital ══

@@ -89,7 +89,7 @@ body {
 }
 
 /* ── FORMULARIO ── */
-.login-body { padding: 28px 28px 24px; }
+.login-body { padding: 24px; min-width: 0; }
 
 .login-body-titulo {
     font-size: 20px;
@@ -101,7 +101,7 @@ body {
 .login-body-sub {
     font-size: 14px;
     color: var(--gris);
-    margin-bottom: 22px;
+    margin-bottom: 18px;
 }
 
 /* Alertas Myth/Auth */
@@ -115,7 +115,7 @@ body {
 .login-body .alert-danger  { background: #fdecec; border-color: #f5c2c2; color: #a61b1b; }
 .login-body .alert-success { background: #e6f6ef; border-color: #b4e3cd; color: #17643f; }
 
-.field-group { margin-bottom: 18px; }
+.field-group { margin-bottom: 14px; }
 
 .field-label {
     display: block;
@@ -190,7 +190,7 @@ body {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 20px;
+    margin-bottom: 14px;
 }
 
 .remember-label {
@@ -236,20 +236,27 @@ body {
 .login-btn:hover  { background: #006f63; }
 .login-btn:focus-visible { outline: 3px solid rgba(0,161,143,0.45); outline-offset: 2px; }
 
+/* Verificación de seguridad (auth/_captcha, versión compacta) */
+.captcha-compacto { margin: 0 0 16px; }
+.captcha-fila { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: 12px; }
+.captcha-fila img { display: block; width: 100%; max-width: 210px; height: auto; border: 1px solid #dce5e9; border-radius: 6px; }
+.captcha-fila .field-input { min-width: 0; padding: 10px 12px; letter-spacing: 1px; }
+.captcha-compacto #captcha-ayuda { margin: 6px 0 0; font-size: 11px; line-height: 1.4; color: var(--gris); }
+
 .login-footer-txt {
     text-align: center;
     font-size: 12px;
     color: var(--gris);
-    margin-top: 20px;
-    padding-top: 16px;
+    margin-top: 16px;
+    padding-top: 12px;
     border-top: 1px solid #e6ebf1;
 }
 
 @media (min-width: 768px) {
     .login-card {
-        max-width: 860px;
+        max-width: 920px;
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: 1fr 1.08fr;
     }
     .login-marca {
         display: flex;
@@ -260,9 +267,17 @@ body {
         border-right: 4px solid var(--teal);
         text-align: left;
     }
-    .login-logo { max-width: 320px; margin: 0 0 40px; }
+    .login-logo { max-width: 300px; margin: 0 0 28px; }
     .login-title { font-size: 28px; }
-    .login-body { padding: 44px 40px 32px; }
+    .login-body { padding: 28px 32px 24px; }
+}
+
+/* Celular: marca más compacta (igual que sistemabasec) */
+@media (max-width: 767px) {
+    .login-marca { padding: 22px 24px; }
+    .login-logo { max-width: 200px; margin-bottom: 16px; }
+    .login-title { font-size: 22px; }
+    .login-sub { font-size: 13px; }
 }
 </style>
 
@@ -344,6 +359,8 @@ body {
                     <a href="<?= url_to('forgot') ?>" class="forgot-link">¿Olvidaste tu contraseña?</a>
                 <?php endif ?>
             </div>
+
+            <?= view('auth/_captcha', ['contextoCaptcha' => 'login', 'compacto' => true], ['saveData' => false]) ?>
 
             <button type="submit" class="login-btn">
                 <i class="fas fa-sign-in-alt" aria-hidden="true"></i>

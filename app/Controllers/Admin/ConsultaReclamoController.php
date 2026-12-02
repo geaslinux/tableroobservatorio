@@ -16,26 +16,31 @@ class ConsultaReclamoController extends BaseController
     private $tiposLlamado = ['RECLAMO', 'CONSULTA', 'SUGERENCIA', 'FELICITACION'];
 
     // ─── Filtros reutilizables ───────────────────────────────────────────
-    private function aplicarFiltros($model)
+    // Lee los filtros de la URL. Ejercicio, mes, tipo y categoría admiten varios valores
+    // (desplegable múltiple y pastillas de los gráficos)
+    private function leerFiltros(): array
     {
-        $filtro_ejercicio  = $this->request->getGet('ejercicio')    ?? '';
-        $filtro_mes        = $this->request->getGet('mes')          ?? '';
-        $filtro_tipo       = $this->request->getGet('tipo_llamado') ?? '';
-        $filtro_categoria  = $this->request->getGet('categoria')    ?? '';
+        $filtro_ejercicio  = filtro_lista('ejercicio');
+        $filtro_mes        = array_values(array_filter(filtro_lista('mes'), static fn ($m) => strtolower($m) !== 'todos'));
+        $filtro_tipo       = filtro_lista('tipo_llamado');
         $filtro_estado     = $this->request->getGet('estado')       ?? '';
-
-        if (strtolower(trim((string) $filtro_mes)) === 'todos') {
-            $filtro_mes = '';
-        }
-
-        if ($filtro_ejercicio) $model->where('consulta_reclamo.ejercicio',    $filtro_ejercicio);
-        if ($filtro_mes)       $model->where('consulta_reclamo.mes',          $filtro_mes);
-        if ($filtro_tipo)      $model->where('consulta_reclamo.tipo_llamado', $filtro_tipo);
-        // Categoría: selección múltiple (categoria[]); el valor 0 representa "Sin categoría"
+        // Categoría: el valor 0 representa "Sin categoría"
         $filtro_categoria = array_values(array_unique(array_map('intval', array_filter(
-            (array) $filtro_categoria,
-            function ($v) { return is_scalar($v) && ctype_digit((string) $v); }
+            filtro_lista('categoria'),
+            function ($v) { return ctype_digit((string) $v); }
         ))));
+
+        return compact('filtro_ejercicio', 'filtro_mes', 'filtro_tipo', 'filtro_categoria', 'filtro_estado');
+    }
+
+    // Aplica los filtros. $sin: nombre de un filtro que no se aplica (opciones de las pastillas)
+    private function filtrar($model, array $f, string $sin = '')
+    {
+        if ($sin !== 'ejercicio') aplicar_filtro_lista($model, 'consulta_reclamo.ejercicio',    $f['filtro_ejercicio']);
+        if ($sin !== 'mes')       aplicar_filtro_lista($model, 'consulta_reclamo.mes',          $f['filtro_mes']);
+        if ($sin !== 'tipo')      aplicar_filtro_lista($model, 'consulta_reclamo.tipo_llamado', $f['filtro_tipo']);
+
+        $filtro_categoria = $sin === 'categoria' ? [] : $f['filtro_categoria'];
         if ($filtro_categoria) {
             $ids       = array_values(array_filter($filtro_categoria));
             $sinCatego = in_array(0, $filtro_categoria, true);
@@ -45,13 +50,59 @@ class ConsultaReclamoController extends BaseController
             $model->groupEnd();
         }
 
-        if ($filtro_estado != '') {
-            $model->where('consulta_reclamo.estado', $filtro_estado);
+        if ($f['filtro_estado'] != '') {
+            $model->where('consulta_reclamo.estado', $f['filtro_estado']);
         } else {
             $model->whereIn('consulta_reclamo.estado', ['activo', 'desactivado']);
         }
 
-        return compact('filtro_ejercicio', 'filtro_mes', 'filtro_tipo', 'filtro_categoria', 'filtro_estado');
+        return $model;
+    }
+
+    private function aplicarFiltros($model)
+    {
+        $filtros = $this->leerFiltros();
+        $this->filtrar($model, $filtros);
+
+        return $filtros;
+    }
+
+    // Opciones de las pastillas con su cantidad: cada filtro se calcula sin sí mismo,
+    // así las opciones desmarcadas siguen a la vista para volver a marcarlas
+    private function opcionesFiltros(array $f): array
+    {
+        $db = \Config\Database::connect();
+        $suma = function (string $campo, string $sin) use ($db, $f) {
+            $b = $db->table('consulta_reclamo')
+                ->select($campo . ' AS valor, SUM(consulta_reclamo.atencion) AS cantidad')
+                ->groupBy($campo);
+            return $this->filtrar($b, $f, $sin)->get()->getResultArray();
+        };
+
+        $opcionesEjercicio = array_map(static fn ($r) => ['valor' => (string) $r['valor'], 'cantidad' => (int) $r['cantidad']],
+            $suma('consulta_reclamo.ejercicio', 'ejercicio'));
+        usort($opcionesEjercicio, static fn ($a, $b) => $a['valor'] <=> $b['valor']);
+
+        $porTipo = array_column($suma('consulta_reclamo.tipo_llamado', 'tipo'), 'cantidad', 'valor');
+        $opcionesTipo = [];
+        foreach (array_unique(array_merge($this->tiposLlamado, array_keys($porTipo))) as $t) {
+            if (isset($porTipo[$t])) $opcionesTipo[] = ['valor' => (string) $t, 'cantidad' => (int) $porTipo[$t]];
+        }
+
+        // Categoría: el id viaja en la URL (0 = sin categoría); el texto es el nombre
+        $nombres = array_column(model('CategoriaModel')->asArray()->findAll(), 'nombre', 'categoria_id');
+        $opcionesCategoria = [];
+        foreach ($suma('consulta_reclamo.categoria_id', 'categoria') as $r) {
+            $id = (int) $r['valor'];
+            $opcionesCategoria[] = [
+                'valor'    => (string) $id,
+                'texto'    => $id && isset($nombres[$id]) ? $nombres[$id] : 'SIN CATEGORÍA',
+                'cantidad' => (int) $r['cantidad'],
+            ];
+        }
+        usort($opcionesCategoria, static fn ($a, $b) => strcmp($a['texto'], $b['texto']));
+
+        return compact('opcionesEjercicio', 'opcionesTipo', 'opcionesCategoria');
     }
 
     // ─── Index (estadísticas, sin CRUD) ─────────────────────────────────
@@ -142,7 +193,7 @@ class ConsultaReclamoController extends BaseController
             ->where('modulo', 'consulta_reclamo')
             ->first()->ultima_vista ?? '2000-01-01 00:00:00';
 
-        return view('consulta_reclamo/consulta_reclamo_list', array_merge($filtros, [
+        return view('consulta_reclamo/consulta_reclamo_list', array_merge($filtros, $this->opcionesFiltros($filtros), [
             'ejercicios'         => $ejercicios,
             'categorias'         => $categorias,
             'meses'              => $this->mesesValidos,

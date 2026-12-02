@@ -423,7 +423,6 @@
         // Plugin: total en el centro de las donas
         var centerTextPlugin = {
             id: 'centerText',
-            afterDraw: function (chart) {
             // afterDatasetsDraw: después de las porciones y antes del tooltip (el tooltip queda encima)
             afterDatasetsDraw: function (chart) {
                 if (chart.config.type !== 'doughnut') return;

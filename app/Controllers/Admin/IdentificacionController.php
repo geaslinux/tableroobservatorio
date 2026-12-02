@@ -11,61 +11,97 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 class IdentificacionController extends BaseController
 {
     // ─── Filtros reutilizables ───────────────────────────────────────────
-    private function aplicarFiltros($model, $ejercicios = [])
+    // Ejercicio, departamento y paciente admiten varios valores (desplegable múltiple y pastillas de los gráficos)
+    private function leerFiltros($ejercicios = [])
     {
-        $ejercicioRaw    = $this->request->getGet('ejercicio');
-        $filtro_departamento = $this->request->getGet('departamento') ?? '';
-        $filtro_paciente = $this->request->getGet('paciente') ?? '';
-        $filtro_estado       = $this->request->getGet('estado')       ?? '';
+        $ejercicioRaw        = $this->request->getGet('ejercicio');
+        $filtro_departamento = filtro_lista('departamento');
+        $filtro_paciente     = array_values(array_intersect(filtro_lista('paciente'), ['adulto', 'pediatrico']));
+        $filtro_estado       = $this->request->getGet('estado') ?? '';
 
-        // Si es la primera carga (sin query param), asigna el ejercicio más reciente
+        // Si es la primera carga (sin query param), asigna el ejercicio más reciente.
+        // Si vino (aunque sea vacío = "Todos"), se respeta lo que eligió el usuario.
         if ($ejercicioRaw === null) {
-            $filtro_ejercicio = $ejercicios[0] ?? '';
+            $filtro_ejercicio = isset($ejercicios[0]) ? [(string) $ejercicios[0]] : [];
         } else {
-            $filtro_ejercicio = $ejercicioRaw;
-        }
-
-        if ($filtro_ejercicio !== '') $model->where('ejercicio',    $filtro_ejercicio);
-        if ($filtro_departamento)     $model->where('departamento', $filtro_departamento);
-
-        if ($filtro_paciente) {
-            if ($filtro_paciente === 'adulto') {
-                $model->where('adulto >', 0);
-            } elseif ($filtro_paciente === 'pediatrico') {
-                $model->where('pediatrico >', 0);
-            }
-        }
-
-        if ($filtro_estado != '') {
-            $model->where('estado', $filtro_estado);
-        } else {
-            $model->whereIn('estado', ['activo', 'desactivado']);
+            $filtro_ejercicio = filtro_lista('ejercicio');
         }
 
         return compact('filtro_ejercicio', 'filtro_departamento', 'filtro_paciente', 'filtro_estado');
     }
 
-    // ─── Estadísticas (tabla detalle + gráficos) ─────────────────────────
-    private function calcularEstadisticas($filtro_ejercicio, $filtro_departamento, $filtro_paciente, $filtro_estado)
+    // Con un solo tipo de paciente elegido se cuentan solo esos pacientes; con los dos (o ninguno), el total
+    private static function soloPaciente(array $paciente): string
     {
-        $model = model('IdentificacionModel');
+        return count($paciente) === 1 ? $paciente[0] : '';
+    }
 
-        if ($filtro_ejercicio !== '') $model->where('ejercicio',    $filtro_ejercicio);
-        if ($filtro_departamento)     $model->where('departamento', $filtro_departamento);
+    // Aplica los filtros a un modelo o builder. $sin: nombre de un filtro que no se aplica (opciones de las pastillas)
+    private function filtrar($builder, array $f, string $sin = '')
+    {
+        if ($sin !== 'ejercicio')    aplicar_filtro_lista($builder, 'ejercicio', $f['filtro_ejercicio']);
+        if ($sin !== 'departamento') aplicar_filtro_lista($builder, 'departamento', $f['filtro_departamento']);
 
-        if ($filtro_paciente) {
-            if ($filtro_paciente === 'adulto') {
-                $model->where('adulto >', 0);
-            } elseif ($filtro_paciente === 'pediatrico') {
-                $model->where('pediatrico >', 0);
+        if ($sin !== 'paciente') {
+            $solo = self::soloPaciente($f['filtro_paciente']);
+            if ($solo === 'adulto') {
+                $builder->where('adulto >', 0);
+            } elseif ($solo === 'pediatrico') {
+                $builder->where('pediatrico >', 0);
             }
         }
 
-        if ($filtro_estado != '') {
-            $model->where('estado', $filtro_estado);
+        if ($f['filtro_estado'] != '') {
+            $builder->where('estado', $f['filtro_estado']);
         } else {
-            $model->whereIn('estado', ['activo', 'desactivado']);
+            $builder->whereIn('estado', ['activo', 'desactivado']);
         }
+
+        return $builder;
+    }
+
+    private function aplicarFiltros($model, $ejercicios = [])
+    {
+        $filtros = $this->leerFiltros($ejercicios);
+        $this->filtrar($model, $filtros);
+
+        return $filtros;
+    }
+
+    // Opciones de las pastillas con su cantidad: cada filtro se calcula sin sí mismo,
+    // así las opciones desmarcadas siguen a la vista para volver a marcarlas
+    private function opcionesFiltros(array $f): array
+    {
+        $db   = \Config\Database::connect();
+        $solo = self::soloPaciente($f['filtro_paciente']);
+        $cant = $solo === 'adulto' ? 'adulto' : ($solo === 'pediatrico' ? 'pediatrico' : 'total');
+
+        $opcionesEjercicio = array_map(static fn ($r) => ['valor' => (string) $r['ejercicio'], 'cantidad' => (int) $r['cantidad']],
+            $this->filtrar($db->table('identificacion'), $f, 'ejercicio')
+                ->select("ejercicio, SUM({$cant}) AS cantidad")->groupBy('ejercicio')->orderBy('ejercicio', 'ASC')
+                ->get()->getResultArray());
+
+        $opcionesDepartamento = array_map(static fn ($r) => ['valor' => (string) $r['departamento'], 'cantidad' => (int) $r['cantidad']],
+            $this->filtrar($db->table('identificacion'), $f, 'departamento')
+                ->select("departamento, SUM({$cant}) AS cantidad")->groupBy('departamento')->orderBy('departamento', 'ASC')
+                ->get()->getResultArray());
+
+        $pac = $this->filtrar($db->table('identificacion'), $f, 'paciente')
+            ->select('SUM(adulto) AS adulto, SUM(pediatrico) AS pediatrico')->get()->getRowArray() ?? [];
+        $opcionesPaciente = [
+            ['valor' => 'adulto',     'texto' => 'Adulto',     'cantidad' => (int) ($pac['adulto'] ?? 0)],
+            ['valor' => 'pediatrico', 'texto' => 'Pediátrico', 'cantidad' => (int) ($pac['pediatrico'] ?? 0)],
+        ];
+
+        return compact('opcionesEjercicio', 'opcionesDepartamento', 'opcionesPaciente');
+    }
+
+    // ─── Estadísticas (tabla detalle + gráficos) ─────────────────────────
+    private function calcularEstadisticas(array $f)
+    {
+        $model = model('IdentificacionModel');
+        $this->filtrar($model, $f);
+        $solo = self::soloPaciente($f['filtro_paciente']);
 
         $registros = $model->orderBy('ejercicio', 'DESC')->orderBy('departamento', 'ASC')->findAll();
 
@@ -77,6 +113,8 @@ class IdentificacionController extends BaseController
 
         // Tabla detalle
         $statsFilas = [];
+        // Tarjeta: total por departamento con el detalle adulto / pediátrico
+        $porDepartamento = [];
 
         foreach ($registros as $r) {
             $adultoVal     = (int) $r->adulto;
@@ -87,9 +125,9 @@ class IdentificacionController extends BaseController
             $departamentosSet[$r->departamento] = true;
 
             // Determinar la cantidad según el filtro de paciente activo
-            if ($filtro_paciente === 'adulto') {
+            if ($solo === 'adulto') {
                 $cantFila = $adultoVal;
-            } elseif ($filtro_paciente === 'pediatrico') {
+            } elseif ($solo === 'pediatrico') {
                 $cantFila = $pediatricoVal;
             } else {
                 $cantFila = (int) $r->total;
@@ -104,7 +142,15 @@ class IdentificacionController extends BaseController
                 'adulto'       => $adultoVal,
                 'pediatrico'   => $pediatricoVal,
             ];
+
+            $dep = (string) $r->departamento;
+            $porDepartamento[$dep] ??= ['departamento' => $dep, 'total' => 0, 'adulto' => 0, 'pediatrico' => 0];
+            $porDepartamento[$dep]['total']      += $cantFila;
+            $porDepartamento[$dep]['adulto']     += $adultoVal;
+            $porDepartamento[$dep]['pediatrico'] += $pediatricoVal;
         }
+        $porDepartamento = array_values($porDepartamento);
+        usort($porDepartamento, static fn ($a, $b) => $b['total'] <=> $a['total']);
 
         // Ejercicios más recientes presentes en el set filtrado
         $ejerciciosDisponibles = [];
@@ -115,18 +161,16 @@ class IdentificacionController extends BaseController
         }
         rsort($ejerciciosDisponibles);
 
-        $statsEjercicios = ($filtro_ejercicio !== '')
-            ? [$filtro_ejercicio]
-            : $ejerciciosDisponibles;
+        $statsEjercicios = $f['filtro_ejercicio'] !== [] ? $f['filtro_ejercicio'] : $ejerciciosDisponibles;
 
         // Barras: departamento (eje X) vs ejercicio (series)
         $statsBarras = [];
         foreach ($registros as $r) {
             if (!in_array($r->ejercicio, $statsEjercicios)) continue;
 
-            if ($filtro_paciente === 'adulto') {
+            if ($solo === 'adulto') {
                 $cantBarra = (int) $r->adulto;
-            } elseif ($filtro_paciente === 'pediatrico') {
+            } elseif ($solo === 'pediatrico') {
                 $cantBarra = (int) $r->pediatrico;
             } else {
                 $cantBarra = (int) $r->total;
@@ -142,9 +186,9 @@ class IdentificacionController extends BaseController
         // Torta: total por ejercicio
         $totalesPorEjercicio = [];
         foreach ($registros as $r) {
-            if ($filtro_paciente === 'adulto') {
+            if ($solo === 'adulto') {
                 $cantTorta = (int) $r->adulto;
-            } elseif ($filtro_paciente === 'pediatrico') {
+            } elseif ($solo === 'pediatrico') {
                 $cantTorta = (int) $r->pediatrico;
             } else {
                 $cantTorta = (int) $r->total;
@@ -168,6 +212,7 @@ class IdentificacionController extends BaseController
             'statsBarras'        => $statsBarras,
             'statsEjercicios'    => $statsEjercicios,
             'statsTorta'         => $statsTorta,
+            'porDepartamento'    => $porDepartamento,
         ];
     }
 
@@ -219,14 +264,9 @@ class IdentificacionController extends BaseController
         $filtros = $this->aplicarFiltros($model, $ejercicios);
 
         // ── Estadísticas / KPIs (sobre el set filtrado completo, sin paginar) ─
-        $stats = $this->calcularEstadisticas(
-            $filtros['filtro_ejercicio'],
-            $filtros['filtro_departamento'],
-            $filtros['filtro_paciente'],
-            $filtros['filtro_estado']
-        );
+        $stats = $this->calcularEstadisticas($filtros);
 
-        return view('identificacion/identificacion_list', array_merge($filtros, $stats, [
+        return view('identificacion/identificacion_list', array_merge($filtros, $stats, $this->opcionesFiltros($filtros), [
             'identificaciones'   => $model->orderBy('ejercicio', 'DESC')->orderBy('departamento', 'ASC')->paginate($perPage),
             'pager'              => $model->pager,
             'ejercicios'         => $ejercicios,

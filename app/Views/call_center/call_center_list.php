@@ -251,13 +251,15 @@
         $t = strtotime($f);
         return date('j', $t) . ' ' . $m[(int) date('n', $t) - 1] . ' ' . date('Y', $t);
     };
+    // Los filtros de lista viajan como arreglo (mes[]=ENERO&mes[]=FEBRERO).
+    // Sin ejercicio elegido ("Todos") se envía vacío: el Excel no aplica el último ejercicio por defecto
     $queryExport = http_build_query(array_filter([
         'ejercicio' => $filtro_ejercicio,
         'mes'       => $filtro_mes,
         'desde'     => $filtro_desde,
         'hasta'     => $filtro_hasta,
         'estado'    => $filtro_estado,
-    ], 'strlen'));
+    ], static fn ($v) => is_array($v) ? $v !== [] : strlen((string) $v) > 0) + ($filtro_ejercicio === [] ? ['ejercicio' => ''] : []));
 ?>
 
 <!-- BREADCRUMB -->
@@ -292,22 +294,13 @@
             <div class="cc-filtro-bar">
                 <div class="cc-filtro-group">
                     <span class="cc-filtro-label">Ejercicio</span>
-                    <select name="ejercicio" class="cc-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($ejercicios as $ej): ?>
-                            <option value="<?= esc($ej) ?>" <?= $filtro_ejercicio == $ej ? 'selected' : '' ?>><?= esc($ej) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <!-- Selección múltiple: es el mismo filtro que las pastillas. Sin elegir nada se ve el último ejercicio -->
+                    <?= select_lista('ejercicio', array_map(static fn ($e) => ['valor' => $e], $ejercicios), $filtro_ejercicio, 'cc-filtro-select', 'Todos', true) ?>
                 </div>
 
                 <div class="cc-filtro-group">
                     <span class="cc-filtro-label">Mes</span>
-                    <select name="mes" class="cc-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($meses as $m): ?>
-                            <option value="<?= esc($m) ?>" <?= $filtro_mes == $m ? 'selected' : '' ?>><?= esc($m) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('mes', array_map(static fn ($m) => ['valor' => $m], $meses), $filtro_mes, 'cc-filtro-select') ?>
                 </div>
 
                 <!-- PERÍODO (fechas) -->
@@ -395,6 +388,7 @@
             </div>
         </div>
 
+
         <!-- ── PANEL ESTADÍSTICAS (abierto por defecto) ── -->
         <div class="cc-panel cc-stats-panel" id="statsPanel">
             <div class="cc-stats-header">
@@ -404,7 +398,8 @@
                 </button>
             </div>
             <div id="statsBody">
-                <div class="cc-stats-body">
+                <!-- pg-layout: tablas 40% / gráficos 60% (public/css/panel-graficos.css) -->
+                <div class="cc-stats-body pg-layout">
 
                     <!-- ════ TABLAS ════ -->
                     <div class="cc-stats-tablas">
@@ -412,7 +407,7 @@
                         <!-- 1. Por mes -->
                         <div class="cc-stats-table-wrap">
                             <div class="cc-chart-title" style="text-align:left;">Cantidad de atenciones por mes</div>
-                            <table class="cc-stats-table">
+                            <table class="cc-stats-table" id="tablaMes" data-pg-paginar="12">
                                 <thead>
                                     <tr><th>Ejercicio</th><th>Mes</th><th class="num">Atendidos</th><th class="num">Abandonadas</th><th class="num">Total</th></tr>
                                 </thead>
@@ -441,7 +436,7 @@
                         <!-- 2. Por día -->
                         <div class="cc-stats-table-wrap">
                             <div class="cc-chart-title" style="text-align:left;">Cantidad de atenciones por día</div>
-                            <table class="cc-stats-table" data-paginar="15">
+                            <table class="cc-stats-table" id="tablaDia" data-pg-paginar="15">
                                 <thead>
                                     <tr><th>Ejercicio</th><th>Fecha</th><th class="num">Atendidos</th><th class="num">Abandonadas</th><th class="num">Total</th></tr>
                                 </thead>
@@ -470,7 +465,7 @@
                         <!-- 3. % por día -->
                         <div class="cc-stats-table-wrap">
                             <div class="cc-chart-title" style="text-align:left;">% de la cantidad de atenciones por día</div>
-                            <table class="cc-stats-table" data-paginar="15">
+                            <table class="cc-stats-table" id="tablaDiaPct" data-pg-paginar="15">
                                 <thead>
                                     <tr><th>Ejercicio</th><th>Fecha</th><th class="num">Total</th><th class="num">% Atendidos</th><th class="num">% Abandonados</th></tr>
                                 </thead>
@@ -502,26 +497,39 @@
                         </div>
                     </div>
 
-                    <!-- ════ GRÁFICOS ════ -->
-                    <div class="cc-stats-graficos">
+                    <!-- ════ GRÁFICOS: uno a la vez (public/js/panel-graficos.js) ════ -->
+                    <div class="pg-switch-wrap" data-pg-switch>
+                        <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                            <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="barras">
+                                <i class="fas fa-chart-bar"></i> Llamadas por mes
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="dona-mes">
+                                <i class="fas fa-chart-pie"></i> Distribución por mes
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="dona-ejercicio">
+                                <i class="fas fa-chart-pie"></i> Por ejercicio
+                            </button>
+                        </div>
+
                         <!-- Barras agrupadas por mes: total / atendidos / abandonadas -->
-                        <div class="cc-chart-box">
+                        <div class="cc-chart-box pg-vista is-active" data-pg-vista="barras">
                             <div class="cc-chart-title">Llamadas por mes</div>
+                            <div class="pg-pills" id="pastillasSeries" role="group" aria-label="Series del gráfico"></div>
                             <div class="cc-chart-canvas" style="height:380px;"><canvas id="chartMeses"></canvas></div>
                         </div>
 
-                        <div class="cc-graficos-fila">
-                            <!-- Torta: participación de cada mes -->
-                            <div class="cc-chart-box">
-                                <div class="cc-chart-title">Distribución por mes</div>
-                                <div class="cc-chart-canvas"><canvas id="chartTortaMes"></canvas></div>
-                            </div>
+                        <!-- Dona: participación de cada mes; pastillas por mes (filtran la dona, las barras y la tabla por mes) -->
+                        <div class="cc-chart-box pg-vista" data-pg-vista="dona-mes">
+                            <div class="cc-chart-title">Distribución por mes</div>
+                            <div class="pg-pills" id="pastillasMes" role="group" aria-label="Filtrar por mes"></div>
+                            <div class="cc-chart-canvas pg-dona"><canvas id="chartTortaMes"></canvas></div>
+                        </div>
 
-                            <!-- Dona: participación de cada ejercicio -->
-                            <div class="cc-chart-box">
-                                <div class="cc-chart-title">Distribución por ejercicio</div>
-                                <div class="cc-chart-canvas"><canvas id="chartDonaEjercicio"></canvas></div>
-                            </div>
+                        <!-- Dona: participación de cada ejercicio; pastillas por ejercicio (filtran la dona y las 3 tablas) -->
+                        <div class="cc-chart-box pg-vista" data-pg-vista="dona-ejercicio">
+                            <div class="cc-chart-title">Distribución por ejercicio</div>
+                            <div class="pg-pills" id="pastillasEjercicio" role="group" aria-label="Filtrar por ejercicio"></div>
+                            <div class="cc-chart-canvas pg-dona"><canvas id="chartDonaEjercicio"></canvas></div>
                         </div>
                     </div>
                 </div>
@@ -596,38 +604,23 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // ── Paginador de las tablas por día ("1 - 15 / 61" con flechas) ──
-    document.querySelectorAll('table[data-paginar]').forEach(function (tabla) {
-        var porPagina = parseInt(tabla.dataset.paginar, 10);
-        var filas = Array.prototype.slice.call(tabla.tBodies[0].rows);
-        if (filas.length <= porPagina) return;
-
-        var pagina = 0;
-        var nav = document.createElement('div');
-        nav.className = 'cc-paginador';
-        nav.innerHTML = '<span></span><button type="button" title="Anterior">&lsaquo;</button><button type="button" title="Siguiente">&rsaquo;</button>';
-        tabla.parentNode.appendChild(nav);
-        var info = nav.querySelector('span');
-        var btnPrev = nav.querySelectorAll('button')[0];
-        var btnNext = nav.querySelectorAll('button')[1];
-
-        function mostrar() {
-            var desde = pagina * porPagina;
-            var hasta = Math.min(desde + porPagina, filas.length);
-            filas.forEach(function (tr, i) { tr.style.display = (i >= desde && i < hasta) ? '' : 'none'; });
-            info.textContent = (desde + 1) + ' - ' + hasta + ' / ' + filas.length;
-            btnPrev.disabled = pagina === 0;
-            btnNext.disabled = hasta >= filas.length;
-        }
-        btnPrev.addEventListener('click', function () { pagina--; mostrar(); });
-        btnNext.addEventListener('click', function () { pagina++; mostrar(); });
-        mostrar();
-    });
+    // La paginación de las tablas la hace public/js/panel-graficos.js (data-pg-paginar),
+    // compatible con el filtro de las pastillas
 
     // ── Datos desde PHP ──
     var porMes       = <?= json_encode($porMes) ?>;         // orden cronológico
     var porEjercicio = <?= json_encode($porEjercicio) ?>;   // {ejercicio: total}
     var todosLosEjercicios = <?= json_encode($todosLosEjercicios) ?>;
+    // Filtros de varios valores: opciones completas (con su cantidad) y las elegidas
+    var opcionesEjercicio = <?= json_encode($opcionesEjercicio) ?>;
+    var opcionesMes       = <?= json_encode($opcionesMes) ?>;
+    var ordenMeses        = <?= json_encode($meses) ?>;
+    var filtrosLista = { ejercicio: <?= json_encode($filtro_ejercicio) ?>, mes: <?= json_encode($filtro_mes) ?> };
+    // Color fijo por mes (según el calendario: no cambia al filtrar)
+    function colorMes(mes) {
+        var i = ordenMeses.indexOf(String(mes).toUpperCase());
+        return chartPalette[(i < 0 ? 0 : i) % chartPalette.length];
+    }
 
     // Colores de la planilla de referencia
     var COLOR_TOTAL = dashboardColors.primary, COLOR_ATENDIDOS = dashboardColors.secondary, COLOR_ABANDONADAS = dashboardColors.warning;
@@ -708,8 +701,8 @@ document.addEventListener('DOMContentLoaded', function () {
         };
 
         // Opciones comunes de las donas
-        function opcionesTorta(valores) {
-            var total = valores.reduce(function (a, b) { return a + b; }, 0);
+        // Los porcentajes se calculan sobre las porciones visibles (las desmarcadas en las pastillas no cuentan)
+        function opcionesTorta() {
             return {
                 responsive: true,
                 maintainAspectRatio: false,
@@ -719,11 +712,14 @@ document.addEventListener('DOMContentLoaded', function () {
                         position: window.matchMedia('(max-width: 600px)').matches ? 'bottom' : 'right',
                         labels: { usePointStyle: true, boxWidth: 10, font: { size: 11 } }
                     },
-                    tooltip: { callbacks: { label: function (ctx) { return ctx.label + ': ' + formatoNumero(ctx.parsed) + ' (' + porcentaje(ctx.parsed, total) + ')'; } } },
+                    tooltip: { callbacks: { label: function (ctx) { return ctx.label + ': ' + formatoNumero(ctx.parsed) + ' (' + porcentaje(ctx.parsed, totalVisible(ctx.chart)) + ')'; } } },
                     datalabels: {
                         color: function (ctx) { return colorTexto(ctx.dataset.backgroundColor[ctx.dataIndex]); },
                         font: { size: 11, weight: 'bold' },
-                        formatter: function (v) { return total && v * 100 / total >= 4 ? porcentaje(v, total) : ''; }
+                        formatter: function (v, ctx) {
+                            var total = totalVisible(ctx.chart);
+                            return total && v * 100 / total >= 4 ? porcentaje(v, total) : '';
+                        }
                     }
                 }
             };
@@ -738,12 +734,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 labels: etiquetasMes,
                 datasets: [{
                     data: valoresMes,
-                    backgroundColor: porMes.map(function (m, i) { return coloresTorta[i % coloresTorta.length]; }),
+                    backgroundColor: porMes.map(function (m) { return colorMes(m.mes); }),
                     borderColor: '#ffffff',
                     borderWidth: 2
                 }]
             },
-            options: opcionesTorta(valoresMes)
+            options: opcionesTorta()
         });
 
         // 3. Dona: participación de cada ejercicio
@@ -762,8 +758,33 @@ document.addEventListener('DOMContentLoaded', function () {
                     hoverOffset: ejercicios.length > 1 ? 8 : 0
                 }]
             },
-            options: opcionesTorta(valoresEj)
+            options: opcionesTorta()
         });
+
+        // Pastillas (reemplazan a la leyenda de cada dona) — public/js/panel-graficos.js
+        if (window.PanelGraficos) {
+            // Filtro real por mes y por ejercicio: al hacer clic se recarga la página con el filtro,
+            // así cambian juntos las tablas, las tarjetas, los gráficos y el Excel
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasMes', param: 'mes', seleccion: filtrosLista.mes, ocultarLeyenda: ['chartTortaMes'],
+                opciones: opcionesMes.map(function (o) { return { valor: o.valor, color: colorMes(o.valor), cantidad: o.cantidad }; })
+            });
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasEjercicio', param: 'ejercicio', seleccion: filtrosLista.ejercicio, vacio: true, ocultarLeyenda: ['chartDonaEjercicio'],
+                opciones: opcionesEjercicio.map(function (o) { return { valor: o.valor, color: colorParaEjercicio(o.valor), cantidad: o.cantidad }; })
+            });
+            // Leyenda de las barras (Total / Atendidos / Abandonadas) en formato pastilla: son columnas del gráfico,
+            // no un filtro de registros (el Excel siempre trae las dos columnas)
+            PanelGraficos.conectarSeries({
+                pastillas: 'pastillasSeries',
+                barras: 'chartMeses',
+                cantidades: {
+                    'TOTAL': <?= (int) ($kpi['total'] ?? 0) ?>,
+                    'ATENDIDOS': <?= (int) ($kpi['atendidos'] ?? 0) ?>,
+                    'ABANDONADAS': <?= (int) ($kpi['abandonadas'] ?? 0) ?>
+                }
+            });
+        }
     }
 
     // ── Mostrar / ocultar estadísticas ──

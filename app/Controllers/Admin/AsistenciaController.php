@@ -63,20 +63,17 @@ class AsistenciaController extends BaseController
     }
 
     // ─── Filtros (lee de la request y aplica sobre el modelo dado) ────────
+    // Ejercicio, mes y base (nombre) admiten varios valores (desplegable múltiple y pastillas de los gráficos)
     private function aplicarFiltros($model)
     {
-        $filtro_ejercicio = $this->request->getGet('ejercicio') ?? '';
-        $filtro_mes       = $this->request->getGet('mes')       ?? '';
-        $filtro_nombre    = $this->request->getGet('nombre')    ?? '';
+        $filtro_ejercicio = filtro_lista('ejercicio');
+        $filtro_mes       = array_values(array_filter(filtro_lista('mes'), static fn ($m) => strtolower($m) !== 'todos'));
+        $filtro_nombre    = filtro_lista('nombre');
         $filtro_estado    = $this->request->getGet('estado')    ?? '';
 
-        if (strtolower(trim((string) $filtro_mes)) === 'todos') {
-            $filtro_mes = '';
-        }
-
-        if ($filtro_ejercicio) $model->where('ejercicio', $filtro_ejercicio);
-        if ($filtro_mes)       $model->where('mes',       $filtro_mes);
-        if ($filtro_nombre)    $model->where('nombre',    $filtro_nombre);
+        aplicar_filtro_lista($model, 'ejercicio', $filtro_ejercicio);
+        aplicar_filtro_lista($model, 'mes',       $filtro_mes);
+        aplicar_filtro_lista($model, 'nombre',    $filtro_nombre);
 
         if ($filtro_estado != '') {
             $model->where('estado', $filtro_estado);
@@ -87,13 +84,14 @@ class AsistenciaController extends BaseController
         return compact('filtro_ejercicio', 'filtro_mes', 'filtro_nombre', 'filtro_estado');
     }
 
-    private function construirQueryFiltrada(array $filtros)
+    // $sin: nombre de un filtro que no se aplica (opciones de las pastillas)
+    private function construirQueryFiltrada(array $filtros, string $sin = '')
     {
         $model = model('AsistenciaModel', false);
 
-        if ($filtros['filtro_ejercicio']) $model->where('ejercicio', $filtros['filtro_ejercicio']);
-        if ($filtros['filtro_mes'])       $model->where('mes',       $filtros['filtro_mes']);
-        if ($filtros['filtro_nombre'])    $model->where('nombre',    $filtros['filtro_nombre']);
+        if ($sin !== 'ejercicio') aplicar_filtro_lista($model, 'ejercicio', $filtros['filtro_ejercicio']);
+        if ($sin !== 'mes')       aplicar_filtro_lista($model, 'mes',       $filtros['filtro_mes']);
+        if ($sin !== 'nombre')    aplicar_filtro_lista($model, 'nombre',    $filtros['filtro_nombre']);
 
         if ($filtros['filtro_estado'] != '') {
             $model->where('estado', $filtros['filtro_estado']);
@@ -173,10 +171,10 @@ class AsistenciaController extends BaseController
             ->orderBy('nombre', 'ASC')
             ->findAll();
 
-        if ($filtros['filtro_ejercicio']) {
+        if ($filtros['filtro_ejercicio'] !== []) {
             $baseRankingRaw = model('AsistenciaModel')
                 ->select('nombre, SUM(total) as total')
-                ->where('ejercicio', $filtros['filtro_ejercicio'])
+                ->whereIn('ejercicio', $filtros['filtro_ejercicio'])
                 ->whereIn('estado', ['activo', 'desactivado'])
                 ->groupBy('nombre')
                 ->orderBy('total', 'DESC')
@@ -199,9 +197,9 @@ class AsistenciaController extends BaseController
         }
 
         // Con ejercicio + base y mes "Todos", la tabla debe mostrar cada mes.
-        $mostrarMesEnTabla = $filtros['filtro_ejercicio']
-            && $filtros['filtro_nombre']
-            && $filtros['filtro_mes'] === '';
+        // (con un solo ejercicio y una sola base elegidos)
+        $unEjercicioUnaBase = count($filtros['filtro_ejercicio']) === 1 && count($filtros['filtro_nombre']) === 1;
+        $mostrarMesEnTabla  = $unEjercicioUnaBase && $filtros['filtro_mes'] === [];
 
         $consultaStatsFilas = $this->construirQueryFiltrada($filtros);
 
@@ -245,7 +243,7 @@ class AsistenciaController extends BaseController
 
         // Año + base: conservar el desglose por mes, incluso si se eligió
         // un mes concreto. La vista usa este campo para alimentar ambos gráficos.
-        if ($filtros['filtro_ejercicio'] && $filtros['filtro_nombre']) {
+        if ($unEjercicioUnaBase) {
             $statsBarrasRaw = $this->construirQueryFiltrada($filtros)
                 ->select('nombre, ejercicio, mes, SUM(total) as cantidad')
                 ->groupBy('nombre, ejercicio, mes')
@@ -277,6 +275,26 @@ class AsistenciaController extends BaseController
             'total'     => $r->total,
         ], $statsTortaRaw);
 
+        // ── Opciones de las pastillas con su cantidad: cada filtro se calcula sin sí mismo,
+        //    así las opciones desmarcadas siguen a la vista para volver a marcarlas ──
+        $opcionesEjercicio = array_map(static fn ($r) => ['valor' => (string) $r->ejercicio, 'cantidad' => (int) $r->cantidad],
+            $this->construirQueryFiltrada($filtros, 'ejercicio')
+                ->select('ejercicio, SUM(total) AS cantidad')->groupBy('ejercicio')->orderBy('ejercicio', 'ASC')->findAll());
+        $porMes = [];
+        foreach ($this->construirQueryFiltrada($filtros, 'mes')->select('mes, SUM(total) AS cantidad')->groupBy('mes')->findAll() as $r) {
+            $porMes[strtoupper((string) $r->mes)] = (int) $r->cantidad;
+        }
+        $opcionesMes = [];
+        foreach ($this->mesesValidos as $m) {
+            if (isset($porMes[$m])) $opcionesMes[] = ['valor' => $m, 'cantidad' => $porMes[$m]];
+        }
+
+        // ── Tarjetas: asistencias por ejercicio (con su detalle) y promedio por base ──
+        $porEjercicio = $this->construirQueryFiltrada($filtros)->asArray()
+            ->select('ejercicio, SUM(total) AS total, SUM(emergencias_con_medico) AS con_medico, SUM(emergencias_sin_medico) AS sin_medico, SUM(urgencias) AS urgencias, COUNT(DISTINCT nombre) AS bases')
+            ->groupBy('ejercicio')->orderBy('ejercicio', 'DESC')->findAll();
+        $promedioPorBase = $totalBases > 0 ? (int) round($totalGeneral / $totalBases) : null;
+
         // ── Última vista ────────────────────────────────────────────────
         $ultimaVista = model('UserLastVisitModel')
             ->where('user_id', user_id())
@@ -299,6 +317,10 @@ class AsistenciaController extends BaseController
             'statsBarras'      => $statsBarras,
             'statsEjercicios'  => $statsEjercicios,
             'statsTorta'       => $statsTorta,
+            'opcionesEjercicio' => $opcionesEjercicio,
+            'opcionesMes'      => $opcionesMes,
+            'porEjercicio'     => $porEjercicio,
+            'promedioPorBase'  => $promedioPorBase,
             'ultimaVista'      => $ultimaVista,
         ]));
     }

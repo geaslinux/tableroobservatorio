@@ -6,6 +6,8 @@
 // deshabilita por código, el desplegable se actualiza solo.
 // La lista se dibuja sobre la página (position: fixed) para que ningún panel la recorte.
 // Teclado: Enter/Espacio/flechas abren y recorren, Escape cierra, letras saltan a la opción.
+// Buscador (opcional): un <select data-buscador="Buscar diagnóstico…"> muestra arriba de la lista un campo
+// para escribir; la lista se va filtrando (sin importar mayúsculas ni tildes, todas las palabras escritas).
 // Estilos: public/css/ej-select.css (cargado en el layout).
 (function () {
     'use strict';
@@ -30,6 +32,12 @@
         abierto.ubicar();
     }, true);
     window.addEventListener('resize', function () { if (abierto) abierto.ubicar(); });
+
+    // Texto sin mayúsculas ni tildes, para comparar en el buscador
+    var DIACRITICOS = new RegExp('[\\u0300-\\u036f]', 'g');
+    function normalizar(t) {
+        return String(t || '').normalize('NFD').replace(DIACRITICOS, '').toLowerCase().trim();
+    }
 
     function mejorar(sel, n) {
         if (sel.dataset.ejSelect || sel.multiple || sel.size > 1 || sel.hasAttribute('data-nativo')) return;
@@ -86,11 +94,70 @@
 
         var items = [];
         var actual = -1;
+        var conBuscador = sel.hasAttribute('data-buscador');
+        var buscar = null;          // campo de búsqueda (solo con data-buscador)
+        var sinResultados = null;   // aviso "Sin resultados"
+
+        // Deja visibles solo las opciones que contienen todas las palabras escritas ("Todos" queda siempre)
+        function filtrar() {
+            if (!buscar) return;
+            var palabras = normalizar(buscar.value).split(/\s+/).filter(Boolean);
+            var visibles = 0;
+            items.forEach(function (li) {
+                if (li._txt === undefined) li._txt = normalizar(li.textContent);
+                var ok = li.classList.contains('todos') || palabras.every(function (p) { return li._txt.indexOf(p) !== -1; });
+                li.hidden = !ok;
+                if (ok && !li.classList.contains('todos')) visibles++;
+            });
+            lista.querySelectorAll('.ej-select-grupo').forEach(function (g) { g.hidden = palabras.length > 0; });
+            if (sinResultados) sinResultados.hidden = visibles > 0;
+            // Foco en el elegido si sigue visible y no se escribió nada; si no, en el primer resultado
+            if (actual >= 0 && items[actual]) items[actual].classList.remove('foco');
+            actual = -1;
+            var k = palabras.length ? -1 : items.findIndex(function (li) { return !li.hidden && +li.dataset.indice === sel.selectedIndex; });
+            if (k < 0) k = items.findIndex(function (li) { return !li.hidden && !li.classList.contains('todos') && !li.classList.contains('deshabilitada'); });
+            if (k < 0) k = items.findIndex(function (li) { return !li.hidden; });
+            if (k >= 0) marcar(k);
+            if (abierto && abierto.caja === caja) ubicar();
+        }
+
+        // Campo de búsqueda fijo arriba de la lista (solo con data-buscador)
+        function armarBuscador() {
+            var cab = document.createElement('li');
+            cab.className = 'ej-select-buscar';
+            cab.setAttribute('role', 'presentation');
+            buscar = document.createElement('input');
+            buscar.type = 'search';
+            buscar.autocomplete = 'off';
+            buscar.placeholder = sel.getAttribute('data-buscador') || 'Escribí para buscar…';
+            buscar.setAttribute('aria-label', buscar.placeholder);
+            var lupa = document.createElement('i');
+            lupa.className = 'fas fa-search';
+            lupa.setAttribute('aria-hidden', 'true');
+            cab.append(lupa, buscar);
+            lista.append(cab);
+            buscar.addEventListener('input', filtrar);
+            buscar.addEventListener('keydown', function (e) {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    mover(e.key === 'ArrowDown' ? 1 : -1);
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (items[actual] && !items[actual].hidden && !items[actual].classList.contains('deshabilitada')) elegir(+items[actual].dataset.indice);
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    cerrar(true);
+                } else if (e.key === 'Tab') {
+                    cerrar(false);
+                }
+            });
+        }
 
         // Arma la lista con las opciones actuales (incluye grupos y opciones deshabilitadas)
         function armar() {
             lista.replaceChildren();
             items = [];
+            if (conBuscador) armarBuscador();
             var grupoPrevio = null;
             Array.prototype.forEach.call(sel.options, function (op, i) {
                 if (op.hidden) return;
@@ -120,6 +187,14 @@
                 items.push(li);
             });
             items.forEach(function (li) { li.setAttribute('aria-selected', String(+li.dataset.indice === sel.selectedIndex)); });
+            if (conBuscador) {
+                sinResultados = document.createElement('li');
+                sinResultados.className = 'ej-select-vacio';
+                sinResultados.setAttribute('role', 'presentation');
+                sinResultados.textContent = 'Sin resultados';
+                sinResultados.hidden = true;
+                lista.append(sinResultados);
+            }
         }
 
         var ultimo = { i: null, t: null, d: null };
@@ -140,7 +215,9 @@
             actual = k;
             items[k].classList.add('foco');
             var top = items[k].offsetTop, h = items[k].offsetHeight;
-            if (top < lista.scrollTop) lista.scrollTop = top;
+            // Con buscador, el campo fijo de arriba tapa las primeras filas: se descuenta su alto
+            var tope = conBuscador && lista.firstChild ? lista.firstChild.offsetHeight : 0;
+            if (top - tope < lista.scrollTop) lista.scrollTop = Math.max(0, top - tope);
             else if (top + h > lista.scrollTop + lista.clientHeight) lista.scrollTop = top + h - lista.clientHeight;
         }
         function mover(paso) {
@@ -148,7 +225,7 @@
             for (var c = 0; c < items.length; c++) {
                 k += paso;
                 if (k < 0 || k >= items.length) return;
-                if (!items[k].classList.contains('deshabilitada')) { marcar(k); return; }
+                if (!items[k].classList.contains('deshabilitada') && !items[k].hidden) { marcar(k); return; }
             }
         }
         // Lista fija junto al botón: abajo si entra, si no arriba
@@ -179,6 +256,8 @@
             var k = items.findIndex(function (li) { return +li.dataset.indice === sel.selectedIndex; });
             actual = -1;
             marcar(Math.max(0, k));
+            // Con buscador: el cursor queda en el campo para escribir directamente
+            if (buscar) setTimeout(function () { buscar.focus(); }, 0);
         }
         function elegir(i) {
             var cambio = sel.selectedIndex !== i;
@@ -205,7 +284,14 @@
                 if (esta) { if (e.key === 'Escape') e.preventDefault(); cerrar(e.key === 'Escape'); }
             } else if (esta && e.key === 'Home') { e.preventDefault(); actual = -1; mover(1); }
             else if (esta && e.key === 'End') { e.preventDefault(); actual = items.length; mover(-1); }
-            else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && conBuscador) {
+                // Con buscador: la letra escrita empieza la búsqueda
+                e.preventDefault();
+                if (!esta) abrir();
+                buscar.value = e.key;
+                filtrar();
+                setTimeout(function () { buscar.focus(); }, 0);
+            } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 if (!esta) abrir();
                 var l = e.key.toLowerCase();
                 for (var c = 1; c <= items.length; c++) {

@@ -14,11 +14,19 @@
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" href="/css/ej-select.css?v=<?= @filemtime(FCPATH . 'css/ej-select.css') ?: '1' ?>">
     <!-- Tarjetas KPI responsivas de todos los módulos (celular y zoom alto) -->
+    <!-- Tarjetas KPI: diseño único para todos los módulos (antes que kpi-responsive.css) -->
+    <link rel="stylesheet" href="/css/tarjetas.css?v=<?= @filemtime(FCPATH . 'css/tarjetas.css') ?: '1' ?>">
     <link rel="stylesheet" href="/css/kpi-responsive.css">
     <!-- Botón para ocultar / mostrar los filtros en celular -->
     <link rel="stylesheet" href="/css/filtros-movil.css">
     <!-- Paleta de colores de los gráficos de barras y de dona (dashboardColors, chartPalette, colorPaleta) -->
     <script src="/js/dashboard-colors.js?v=<?= @filemtime(FCPATH . 'js/dashboard-colors.js') ?: '1' ?>"></script>
+    <!-- Paneles de estadísticas: tabla + un gráfico a la vez, pastillas de filtro y paginación (PanelGraficos) -->
+    <link rel="stylesheet" href="/css/panel-graficos.css?v=<?= @filemtime(FCPATH . 'css/panel-graficos.css') ?: '1' ?>">
+    <script src="/js/panel-graficos.js?v=<?= @filemtime(FCPATH . 'js/panel-graficos.js') ?: '1' ?>"></script>
+    <!-- Barra "Filtros aplicados" debajo de todos los formularios de filtro -->
+    <link rel="stylesheet" href="/css/filtros-aplicados.css?v=<?= @filemtime(FCPATH . 'css/filtros-aplicados.css') ?: '1' ?>">
+    <script src="/js/filtros-aplicados.js?v=<?= @filemtime(FCPATH . 'js/filtros-aplicados.js') ?: '1' ?>"></script>
 
     <style> 
 
