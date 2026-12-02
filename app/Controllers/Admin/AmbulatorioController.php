@@ -8,17 +8,33 @@ class AmbulatorioController extends BaseController
     // Orden fijo de los días de atención para el gráfico semanal
     private const DIAS = ['LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO', 'DOMINGO'];
 
+    // Filtros de varios valores (pastillas de los gráficos y desplegables múltiples) y en qué tabla aplica cada uno
+    private const FILTROS_LISTA = [
+        'turno'            => 'carta_servicio',
+        'tipo_profesional' => 'carta_servicio',
+        'revista'          => 'rrhh_carta_servicio',
+    ];
+
     // ─── Filtros comunes a carta_servicio y rrhh_carta_servicio ──────────
     private function leerFiltros(): array
     {
-        return [
+        helper('filtros');
+
+        $filtros = [
             'filtro_hospital' => $this->request->getGet('hospital')          ?? '',
             'filtro_region'   => $this->request->getGet('region')            ?? '',
             'filtro_nivel'    => $this->request->getGet('nivel_complejidad') ?? '',
         ];
+        // Turno, tipo de profesional y situación de revista: pueden venir varios (turno[]=MAÑANA&turno[]=TARDE)
+        foreach (array_keys(self::FILTROS_LISTA) as $campo) {
+            $filtros['filtro_' . $campo] = filtro_lista($campo);
+        }
+
+        return $filtros;
     }
 
-    private function builder($db, string $tabla, array $filtros)
+    // $sinFiltro: campo de lista que NO se aplica (para contar las opciones de su propio filtro)
+    private function builder($db, string $tabla, array $filtros, ?string $sinFiltro = null)
     {
         $builder = $db->table($tabla);
 
@@ -26,7 +42,28 @@ class AmbulatorioController extends BaseController
         if ($filtros['filtro_region'] !== '')   $builder->where('region', $filtros['filtro_region']);
         if ($filtros['filtro_nivel'] !== '')    $builder->where('nivel_complejidad', $filtros['filtro_nivel']);
 
+        foreach (self::FILTROS_LISTA as $campo => $tablaCampo) {
+            if ($tablaCampo === $tabla && $campo !== $sinFiltro) {
+                aplicar_filtro_lista($builder, $campo, $filtros['filtro_' . $campo]);
+            }
+        }
+
         return $builder;
+    }
+
+    /**
+     * Opciones de un filtro de lista con su cantidad, contadas con los demás filtros pero sin el propio
+     * (así una opción desmarcada sigue apareciendo en las pastillas). Los vacíos van como 'SIN DATO'.
+     */
+    private function opcionesConCantidad($db, string $tabla, string $campo, string $suma, array $filtros): array
+    {
+        $expr = "COALESCE(NULLIF(TRIM({$campo}), ''), 'SIN DATO')";
+
+        return $this->builder($db, $tabla, $filtros, $campo)
+            ->select("{$expr} AS valor, {$suma} AS cantidad", false)
+            ->groupBy($expr, false)
+            ->orderBy('cantidad', 'DESC')
+            ->get()->getResultArray();
     }
 
     // Valores distintos de un campo en ambas tablas, para los select de filtro
@@ -154,6 +191,24 @@ class AmbulatorioController extends BaseController
             $rrhhActividades[] = ['actividad' => $label, 'cantidad' => (int) ($filaAct[$campo] ?? 0)];
         }
 
+        // ── Desglose por nivel de complejidad (tarjetas) ──
+        $exprNivel = "COALESCE(NULLIF(TRIM(nivel_complejidad), ''), 'SIN DATO')";
+        $cartaPorNivel = $this->builder($db, 'carta_servicio', $filtros)
+            ->select("{$exprNivel} AS nivel, COALESCE(SUM(cant_turnos), 0) AS turnos, COUNT(*) AS agendas, COUNT(DISTINCT hospital) AS hospitales", false)
+            ->groupBy($exprNivel, false)->orderBy('nivel', 'ASC')
+            ->get()->getResultArray();
+        $rrhhPorNivel = $this->builder($db, 'rrhh_carta_servicio', $filtros)
+            ->select("{$exprNivel} AS nivel, COUNT(DISTINCT COALESCE(NULLIF(TRIM(dni), ''), nombre_apellido)) AS profesionales, COUNT(DISTINCT hospital) AS hospitales", false)
+            ->groupBy($exprNivel, false)->orderBy('nivel', 'ASC')
+            ->get()->getResultArray();
+        // Profesionales con telemedicina (mismo criterio que la tabla de actividades)
+        $rrhhKpi['telemedicina'] = (int) ($filaAct['telemedicina'] ?? 0);
+
+        // ── Opciones de los filtros de lista (pastillas y desplegables múltiples) ──
+        $opcionesTurno           = $this->opcionesConCantidad($db, 'carta_servicio', 'turno', 'COALESCE(SUM(cant_turnos), 0)', $filtros);
+        $opcionesTipoProfesional = $this->opcionesConCantidad($db, 'carta_servicio', 'tipo_profesional', 'COALESCE(SUM(cant_turnos), 0)', $filtros);
+        $opcionesRevista         = $this->opcionesConCantidad($db, 'rrhh_carta_servicio', 'revista', 'COUNT(*)', $filtros);
+
         // Pestaña visible: carta de servicio o RRHH
         $tab = $this->request->getGet('tab') === 'rrhh' ? 'rrhh' : 'carta';
 
@@ -171,6 +226,11 @@ class AmbulatorioController extends BaseController
             'rrhhPorEspecialidad'     => $rrhhPorEspecialidad,
             'rrhhPorRevista'          => $rrhhPorRevista,
             'rrhhActividades'         => $rrhhActividades,
+            'cartaPorNivel'           => $cartaPorNivel,
+            'rrhhPorNivel'            => $rrhhPorNivel,
+            'opcionesTurno'           => $opcionesTurno,
+            'opcionesTipoProfesional' => $opcionesTipoProfesional,
+            'opcionesRevista'         => $opcionesRevista,
         ]));
     }
 }

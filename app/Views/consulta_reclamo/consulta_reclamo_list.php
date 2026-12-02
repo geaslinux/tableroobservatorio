@@ -165,50 +165,46 @@
     .cr-filtro-group  { min-width: 0; }
     .cr-filtro-select { max-width: 100%; }
 
-    /* Filtro de categorías con selección múltiple */
+    /* Filtro de categorías con selección múltiple: mismo diseño que los demás desplegables (public/css/ej-select.css) */
     .cr-multi { position: relative; }
     .cr-multi-boton {
-        width: 240px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-        cursor: pointer; text-align: left; background: var(--white);
+        width: 240px; height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px; margin: 0;
+        border: 1px solid #d0d7e0 !important; border-radius: 8px; background: #fff !important; box-shadow: none;
+        color: #1a2b45; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; text-align: left;
+        cursor: pointer; transition: border-color .15s, box-shadow .15s;
     }
-    .cr-multi-texto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cr-multi-boton:hover { border-color: #9fb0c6 !important; }
+    .cr-multi-boton:focus-visible, .cr-multi.is-open .cr-multi-boton { outline: none; border-color: #1a2b45 !important; box-shadow: 0 0 0 3px rgba(26,43,69,.12); }
+    .cr-multi.vacio .cr-multi-boton { font-weight: 500; color: #4a5568; }
+    .cr-multi-texto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cr-multi-boton > i { font-size: 11px; color: #1a2b45; transition: transform .15s; }
+    .cr-multi.is-open .cr-multi-boton > i { transform: rotate(180deg); }
     .cr-multi-panel {
-        display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 50;
-        width: 340px; max-width: 90vw; max-height: 360px; overflow-y: auto;
-        background: #263a5a; color: #fff; border-radius: 10px;
-        box-shadow: 0 8px 24px rgba(0,0,0,.25); padding: 8px 0;
+        display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 4000;
+        width: max-content; min-width: 100%; max-width: min(380px, 90vw); max-height: 360px; overflow-y: auto;
+        margin: 0; padding: 6px; background: #fff; color: #2d3748;
+        border: 1px solid #d0d7e0; border-radius: 12px; box-shadow: 0 12px 32px rgba(17,30,48,0.22);
+        animation: cr-multi-in .12s ease-out;
     }
+    @keyframes cr-multi-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
     .cr-multi.is-open .cr-multi-panel { display: block; }
     .cr-multi-opcion {
-        display: flex; align-items: center; gap: 10px; padding: 7px 14px;
-        font-size: 12.5px; cursor: pointer; margin: 0;
+        display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 7px 10px; margin: 0;
+        border-radius: 8px; color: #2d3748; font-size: 13px; font-weight: 500; line-height: 1.3; cursor: pointer;
     }
-    .cr-multi-opcion:hover { background: rgba(255,255,255,.08); }
-    .cr-multi-opcion input { width: 16px; height: 16px; accent-color: #3aafbf; flex-shrink: 0; cursor: pointer; }
+    .cr-multi-opcion:hover { background: rgba(26,43,69,0.07); color: #1a2b45; }
+    .cr-multi-opcion input { width: 16px; height: 16px; accent-color: #1a2b45; flex-shrink: 0; cursor: pointer; margin: 0; }
     .cr-multi-opcion span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cr-multi-todas { color: #7fd8e6; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,.15); margin-bottom: 4px; }
-    .cr-multi-acciones { padding: 8px 14px 4px; border-top: 1px solid rgba(255,255,255,.15); margin-top: 4px; text-align: right; }
+    .cr-multi-opcion:has(input:checked) span { color: #1a2b45; font-weight: 700; }
+    /* "Seleccionar todas": como la opción "Todos" de los demás desplegables (gris y con separador) */
+    .cr-multi-todas { color: #5a6578; position: relative; margin-bottom: 5px; }
+    .cr-multi-todas::after { content: ''; position: absolute; left: 6px; right: 6px; bottom: -3px; border-top: 1px solid #edf0f4; }
+    .cr-multi-opcion.cr-multi-todas span { color: #5a6578; font-weight: 600; }
+    .cr-multi-acciones {
+        position: sticky; bottom: -6px; margin: 6px -6px -6px; padding: 8px 10px;
+        background: #fff; border-top: 1px solid #edf0f4; border-radius: 0 0 12px 12px; text-align: right;
+    }
 
-    /* ── Tarjetas por tipo (diseño de la planilla: franja gris con etiqueta de color) ── */
-    .cr-tipos-banda {
-        background: #eef1f5; border-radius: 16px;
-        padding: 30px 18px 20px; margin-bottom: 18px;
-        display: flex; flex-wrap: wrap; justify-content: center; gap: 30px 20px;
-    }
-    .cr-tipo-card {
-        position: relative; background: #fff; border-radius: 12px;
-        box-shadow: 0 3px 8px rgba(0,0,0,.12);
-        flex: 0 1 200px; min-height: 92px;
-        padding: 24px 14px 12px; text-align: center; box-sizing: border-box;
-    }
-    .cr-tipo-pill {
-        position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
-        padding: 4px 18px; border-radius: 999px; white-space: nowrap;
-        color: #fff; font-weight: 700; font-size: 14px; letter-spacing: .3px;
-    }
-    .cr-tipo-valor { font-size: 32px; line-height: 1.1; color: #3aafbf; }
-    .cr-tipo-sub   { font-size: 11px; color: #718096; margin-top: 4px; }
-    .cr-tipo-card.es-total .cr-tipo-valor { color: #263a5a; font-weight: 600; }
 
     /* Estadísticas: tablas a la izquierda, gráficos a la derecha */
     .cr-stats-body {
@@ -262,7 +258,6 @@
         .cr-stats-body { padding: 12px; }
         .cr-filtro-group { flex: 1 1 100%; }
         .cr-filtro-select { width: 100%; }
-        .cr-tipo-card { flex: 1 1 100%; }
         .cr-chart-canvas { height: 280px; }
     }
 </style>
@@ -291,12 +286,14 @@
     $porTipoOrdenado = $porTipo;
     arsort($porTipoOrdenado);
 
+    // Los filtros de lista viajan como arreglo (tipo_llamado[]=RECLAMO&tipo_llamado[]=CONSULTA)
     $queryExport = http_build_query(array_filter([
         'ejercicio'    => $filtro_ejercicio,
         'mes'          => $filtro_mes,
         'tipo_llamado' => $filtro_tipo,
+        'categoria'    => $filtro_categoria,
         'estado'       => $filtro_estado,
-    ], 'strlen') + ($filtro_categoria ? ['categoria' => $filtro_categoria] : []));
+    ], static fn ($v) => is_array($v) ? $v !== [] : strlen((string) $v) > 0));
 
     // Texto del botón del filtro de categorías
     $totalOpcionesCat = count($categorias) + 1;   // + "Sin categoría"
@@ -348,41 +345,27 @@
             <div class="cr-filtro-bar">
                 <div class="cr-filtro-group">
                     <span class="cr-filtro-label">Ejercicio</span>
-                    <select name="ejercicio" class="cr-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($ejercicios as $ej): ?>
-                            <option value="<?= esc($ej) ?>" <?= $filtro_ejercicio == $ej ? 'selected' : '' ?>><?= esc($ej) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <!-- Selección múltiple: es el mismo filtro que las pastillas de los gráficos -->
+                    <?= select_lista('ejercicio', array_map(static fn ($e) => ['valor' => $e], $ejercicios), $filtro_ejercicio, 'cr-filtro-select') ?>
                 </div>
 
                 <div class="cr-filtro-group">
                     <span class="cr-filtro-label">Mes</span>
-                    <select name="mes" class="cr-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($meses as $m): ?>
-                            <option value="<?= esc($m) ?>" <?= $filtro_mes == $m ? 'selected' : '' ?>><?= esc($m) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('mes', array_map(static fn ($m) => ['valor' => $m], $meses), $filtro_mes, 'cr-filtro-select') ?>
                 </div>
 
                 <div class="cr-filtro-group">
                     <span class="cr-filtro-label">Tipo</span>
-                    <select name="tipo_llamado" class="cr-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($tipos as $t): ?>
-                            <option value="<?= esc($t) ?>" <?= $filtro_tipo == $t ? 'selected' : '' ?>><?= esc($t) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('tipo_llamado', array_map(static fn ($t) => ['valor' => $t], $tipos), $filtro_tipo, 'cr-filtro-select') ?>
                 </div>
 
                 <!-- CATEGORÍA: selección múltiple (como en la planilla) -->
                 <div class="cr-filtro-group">
                     <span class="cr-filtro-label">Categoría</span>
-                    <div class="cr-multi" id="multiCategoria">
-                        <button type="button" class="cr-filtro-select cr-multi-boton" title="<?= esc($textoCategoria) ?>">
+                    <div class="cr-multi <?= $textoCategoria === 'Todas' ? 'vacio' : '' ?>" id="multiCategoria">
+                        <button type="button" class="cr-filtro-select cr-multi-boton" title="<?= esc($textoCategoria) ?>" aria-haspopup="listbox" aria-expanded="false">
                             <span class="cr-multi-texto"><?= esc($textoCategoria) ?></span>
-                            <i class="fas fa-caret-down"></i>
+                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
                         </button>
                         <div class="cr-multi-panel">
                             <label class="cr-multi-opcion cr-multi-todas">
@@ -436,25 +419,19 @@
         </form>
 
         <!-- ── TARJETAS POR TIPO ── -->
-        <div class="cr-tipos-banda">
-            <?php foreach ($tipos as $t): ?>
-            <div class="cr-tipo-card">
-                <span class="cr-tipo-pill" style="background:<?= $coloresTipo[$t] ?>;"><?= esc(mb_strtoupper($nombreTipo($t))) ?></span>
-                <div class="cr-tipo-valor"><?= $fmt($porTipo[$t]) ?></div>
-                <div class="cr-tipo-sub"><?= $pct($porTipo[$t], $kpi['total']) ?> del total</div>
-            </div>
-            <?php endforeach; ?>
-            <div class="cr-tipo-card es-total">
-                <span class="cr-tipo-pill" style="background:#263a5a;">TOTAL</span>
-                <div class="cr-tipo-valor"><?= $fmt($kpi['total']) ?></div>
-                <div class="cr-tipo-sub">
-                    <?= $kpi['meses'] ? 'prom. ' . $fmt($kpi['promedio']) . ' por mes' : 'sin datos' ?>
-                    <?php if ($kpi['mes_pico']): ?>
-                        · pico <?= esc(ucfirst(strtolower($kpi['mes_pico']['mes']))) ?> <?= esc($kpi['mes_pico']['ejercicio']) ?>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
+        <?php
+            // Una tarjeta por tipo de llamado, con el mismo color que en los gráficos
+            $iconosTipo = ['CONSULTA' => 'fa-question-circle', 'RECLAMO' => 'fa-exclamation-circle', 'SUGERENCIA' => 'fa-lightbulb', 'FELICITACION' => 'fa-thumbs-up', 'FELICITACIÓN' => 'fa-thumbs-up'];
+            $tarjetasTipo = [];
+            foreach ($tipos as $t) {
+                $tarjetasTipo[] = ['label' => $nombreTipo($t), 'valor' => (int) $porTipo[$t], 'icono' => $iconosTipo[mb_strtoupper($t)] ?? 'fa-comment-dots',
+                                   'colorHex' => $coloresTipo[$t], 'sub' => $pct($porTipo[$t], $kpi['total']) . ' del total'];
+            }
+            $tarjetasTipo[] = ['label' => 'Total', 'valor' => (int) $kpi['total'], 'icono' => 'fa-phone-alt', 'color' => 'navy',
+                               'sub' => ($kpi['meses'] ? 'prom. ' . $fmt($kpi['promedio']) . ' por mes' : 'sin datos')
+                                      . ($kpi['mes_pico'] ? ' · pico ' . ucfirst(strtolower($kpi['mes_pico']['mes'])) . ' ' . $kpi['mes_pico']['ejercicio'] : '')];
+        ?>
+        <?= view('partials/kpi_cards', ['tarjetas' => $tarjetasTipo]) ?>
 
         <!-- ── PANEL ESTADÍSTICAS ── -->
         <div class="cr-panel cr-stats-panel" id="statsPanel">
@@ -465,7 +442,8 @@
                 </button>
             </div>
             <div id="statsBody">
-                <div class="cr-stats-body">
+                <!-- pg-layout: tablas 40% / gráficos 60% (public/css/panel-graficos.css) -->
+                <div class="cr-stats-body pg-layout">
 
                     <!-- ════ TABLAS ════ -->
                     <div class="cr-stats-tablas">
@@ -473,7 +451,7 @@
                         <!-- 1. Por tipo -->
                         <div class="cr-stats-table-wrap">
                             <div class="cr-chart-title" style="text-align:left;">Cantidad de atenciones por tipo</div>
-                            <table class="cr-stats-table">
+                            <table class="cr-stats-table" id="tablaTipo">
                                 <thead>
                                     <tr><th>Tipo</th><th class="num">Atenciones</th><th class="num">%</th></tr>
                                 </thead>
@@ -501,7 +479,7 @@
                         <!-- 2. Por mes y tipo -->
                         <div class="cr-stats-table-wrap">
                             <div class="cr-chart-title" style="text-align:left;">Atenciones por mes y tipo</div>
-                            <table class="cr-stats-table" data-paginar="12">
+                            <table class="cr-stats-table" id="tablaMes" data-pg-paginar="12">
                                 <thead>
                                     <tr>
                                         <th>Ejercicio</th><th>Mes</th>
@@ -543,7 +521,7 @@
                         <!-- 3. Por categoría -->
                         <div class="cr-stats-table-wrap">
                             <div class="cr-chart-title" style="text-align:left;">Atenciones por categoría</div>
-                            <table class="cr-stats-table" data-paginar="10">
+                            <table class="cr-stats-table" id="tablaCategoria" data-pg-paginar="10">
                                 <thead>
                                     <tr><th>Categoría</th><th class="num">Atenciones</th><th class="num">%</th></tr>
                                 </thead>
@@ -568,29 +546,49 @@
                         </div>
                     </div>
 
-                    <!-- ════ GRÁFICOS ════ -->
-                    <div class="cr-stats-graficos">
+                    <!-- ════ GRÁFICOS: uno a la vez (public/js/panel-graficos.js) ════ -->
+                    <div class="pg-switch-wrap" data-pg-switch>
+                        <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                            <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="tipos">
+                                <i class="fas fa-chart-bar"></i> Por tipo
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="meses">
+                                <i class="fas fa-chart-area"></i> Evolución mensual
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="dona-categoria">
+                                <i class="fas fa-chart-pie"></i> Por categoría
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="dona-ejercicio">
+                                <i class="fas fa-chart-pie"></i> Por ejercicio
+                            </button>
+                        </div>
+
                         <!-- Barras por tipo (como la planilla) -->
-                        <div class="cr-chart-box">
+                        <div class="cr-chart-box pg-vista is-active" data-pg-vista="tipos">
                             <div class="cr-chart-title">Atenciones por tipo</div>
-                            <div class="cr-chart-canvas" style="height:360px;"><canvas id="chartTipos"></canvas></div>
+                            <div class="pg-pills" id="pastillasTipos" role="group" aria-label="Filtrar por tipo"></div>
+                            <div class="cr-chart-canvas" style="height:380px;"><canvas id="chartTipos"></canvas></div>
                         </div>
 
                         <!-- Evolución mensual apilada por tipo -->
-                        <div class="cr-chart-box">
+                        <div class="cr-chart-box pg-vista" data-pg-vista="meses">
                             <div class="cr-chart-title">Evolución mensual por tipo</div>
-                            <div class="cr-chart-canvas"><canvas id="chartMeses"></canvas></div>
+                            <div class="pg-pills" id="pastillasTipoMes" role="group" aria-label="Filtrar por tipo"></div>
+                            <div class="cr-chart-canvas" style="height:380px;"><canvas id="chartMeses"></canvas></div>
                         </div>
 
-                        <div class="cr-graficos-fila">
-                            <div class="cr-chart-box">
-                                <div class="cr-chart-title">Distribución por categoría</div>
-                                <div class="cr-chart-canvas"><canvas id="chartCategoria"></canvas></div>
-                            </div>
-                            <div class="cr-chart-box">
-                                <div class="cr-chart-title">Distribución por ejercicio</div>
-                                <div class="cr-chart-canvas"><canvas id="chartDonaEjercicio"></canvas></div>
-                            </div>
+                        <!-- Dona por categoría; pastillas por categoría (filtran la dona y la tabla de categorías) -->
+                        <div class="cr-chart-box pg-vista" data-pg-vista="dona-categoria">
+                            <div class="cr-chart-title">Distribución por categoría</div>
+                            <div class="pg-pills" id="pastillasCategoria" role="group" aria-label="Filtrar por categoría"></div>
+                            <div class="cr-chart-canvas pg-dona"><canvas id="chartCategoria"></canvas></div>
+                        </div>
+
+                        <!-- Dona por ejercicio; pastillas por ejercicio (filtran la dona y la tabla por mes) -->
+                        <div class="cr-chart-box pg-vista" data-pg-vista="dona-ejercicio">
+                            <div class="cr-chart-title">Distribución por ejercicio</div>
+                            <div class="pg-pills" id="pastillasEjercicio" role="group" aria-label="Filtrar por ejercicio"></div>
+                            <div class="cr-chart-canvas pg-dona"><canvas id="chartDonaEjercicio"></canvas></div>
                         </div>
                     </div>
                 </div>
@@ -680,9 +678,17 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         actualizarTodas();
 
-        boton.addEventListener('click', function () { multi.classList.toggle('is-open'); });
+        function abrir(si) {
+            multi.classList.toggle('is-open', si);
+            boton.setAttribute('aria-expanded', si ? 'true' : 'false');
+        }
+        boton.addEventListener('click', function () { abrir(!multi.classList.contains('is-open')); });
         document.addEventListener('click', function (e) {
-            if (!multi.contains(e.target)) multi.classList.remove('is-open');
+            if (!multi.contains(e.target)) abrir(false);
+        });
+        // Escape cierra la lista (como los demás desplegables)
+        multi.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && multi.classList.contains('is-open')) { e.preventDefault(); abrir(false); boton.focus(); }
         });
         todas.addEventListener('change', function () {
             checks.forEach(function (c) { c.checked = todas.checked; });
@@ -699,33 +705,8 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     })();
 
-    // ── Paginador de tablas largas ("1 - 12 / 40" con flechas) ──
-    document.querySelectorAll('table[data-paginar]').forEach(function (tabla) {
-        var porPagina = parseInt(tabla.dataset.paginar, 10);
-        var filas = Array.prototype.slice.call(tabla.tBodies[0].rows);
-        if (filas.length <= porPagina) return;
-
-        var pagina = 0;
-        var nav = document.createElement('div');
-        nav.className = 'cr-paginador';
-        nav.innerHTML = '<span></span><button type="button" title="Anterior">&lsaquo;</button><button type="button" title="Siguiente">&rsaquo;</button>';
-        tabla.parentNode.appendChild(nav);
-        var info = nav.querySelector('span');
-        var btnPrev = nav.querySelectorAll('button')[0];
-        var btnNext = nav.querySelectorAll('button')[1];
-
-        function mostrar() {
-            var desde = pagina * porPagina;
-            var hasta = Math.min(desde + porPagina, filas.length);
-            filas.forEach(function (tr, i) { tr.style.display = (i >= desde && i < hasta) ? '' : 'none'; });
-            info.textContent = (desde + 1) + ' - ' + hasta + ' / ' + filas.length;
-            btnPrev.disabled = pagina === 0;
-            btnNext.disabled = hasta >= filas.length;
-        }
-        btnPrev.addEventListener('click', function () { pagina--; mostrar(); });
-        btnNext.addEventListener('click', function () { pagina++; mostrar(); });
-        mostrar();
-    });
+    // La paginación de las tablas la hace public/js/panel-graficos.js (data-pg-paginar),
+    // compatible con el filtro de las pastillas
 
     // ── Datos desde PHP ──
     var tipos        = <?= json_encode(array_values($tipos)) ?>;
@@ -734,6 +715,15 @@ document.addEventListener('DOMContentLoaded', function () {
     var porCategoria = <?= json_encode($porCategoria) ?>;
     var porEjercicio = <?= json_encode($porEjercicio) ?>;
     var coloresTipo  = <?= json_encode($coloresTipo) ?>;
+    // Filtros de varios valores: opciones completas (con su cantidad) y las elegidas
+    var opcionesEjercicio = <?= json_encode($opcionesEjercicio) ?>;
+    var opcionesTipo      = <?= json_encode($opcionesTipo) ?>;
+    var opcionesCategoria = <?= json_encode($opcionesCategoria) ?>;
+    var filtrosLista = {
+        ejercicio:    <?= json_encode($filtro_ejercicio) ?>,
+        tipo_llamado: <?= json_encode($filtro_tipo) ?>,
+        categoria:    <?= json_encode(array_map('strval', $filtro_categoria)) ?>
+    };
     var todosLosEjercicios = <?= json_encode($todosLosEjercicios) ?>;
 
     var COLOR_BARRA = dashboardColors.secondary;
@@ -849,9 +839,9 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         };
 
-        // Opciones comunes de las donas
-        function opcionesTorta(valores) {
-            var total = valores.reduce(function (a, b) { return a + b; }, 0);
+        // Opciones comunes de las donas. Los porcentajes se calculan sobre las porciones visibles
+        // (las desmarcadas en las pastillas no cuentan)
+        function opcionesTorta() {
             return {
                 responsive: true,
                 maintainAspectRatio: false,
@@ -861,17 +851,24 @@ document.addEventListener('DOMContentLoaded', function () {
                         position: window.matchMedia('(max-width: 600px)').matches ? 'bottom' : 'right',
                         labels: { usePointStyle: true, boxWidth: 10, font: { size: 11 } }
                     },
-                    tooltip: { callbacks: { label: function (ctx) { return ctx.label + ': ' + formatoNumero(ctx.parsed) + ' (' + porcentaje(ctx.parsed, total) + ')'; } } },
+                    tooltip: { callbacks: { label: function (ctx) { return ctx.label + ': ' + formatoNumero(ctx.parsed) + ' (' + porcentaje(ctx.parsed, totalVisible(ctx.chart)) + ')'; } } },
                     datalabels: {
                         color: function (ctx) { return colorTexto(ctx.dataset.backgroundColor[ctx.dataIndex]); },
                         font: { size: 11, weight: 'bold' },
-                        formatter: function (v) { return total && v * 100 / total >= 4 ? porcentaje(v, total) : ''; }
+                        formatter: function (v, ctx) {
+                            var total = totalVisible(ctx.chart);
+                            return total && v * 100 / total >= 4 ? porcentaje(v, total) : '';
+                        }
                     }
                 }
             };
         }
 
-        // 3. Dona por categoría
+        // 3. Dona por categoría (color fijo por categoría según la lista completa: no cambia al filtrar)
+        function colorCategoria(nombre) {
+            var i = opcionesCategoria.map(function (o) { return o.texto; }).indexOf(nombre);
+            return coloresTorta[(i < 0 ? 0 : i) % coloresTorta.length];
+        }
         var cats      = Object.keys(porCategoria);
         var valoresCat = cats.map(function (c) { return porCategoria[c]; });
         crearGrafico(document.getElementById('chartCategoria'), 'Sin atenciones por categoría para los filtros elegidos', {
@@ -881,12 +878,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 labels: cats,
                 datasets: [{
                     data: valoresCat,
-                    backgroundColor: cats.map(function (c, i) { return coloresTorta[i % coloresTorta.length]; }),
+                    backgroundColor: cats.map(colorCategoria),
                     borderColor: '#ffffff',
                     borderWidth: cats.length > 1 ? 2 : 0
                 }]
             },
-            options: opcionesTorta(valoresCat)
+            options: opcionesTorta()
         });
 
         // 4. Dona por ejercicio
@@ -905,8 +902,28 @@ document.addEventListener('DOMContentLoaded', function () {
                     hoverOffset: ejercicios.length > 1 ? 8 : 0
                 }]
             },
-            options: opcionesTorta(valoresEj)
+            options: opcionesTorta()
         });
+
+        // Pastillas de filtro real (public/js/panel-graficos.js): al hacer clic se recarga la página con el filtro,
+        // así cambian juntos las tablas, las tarjetas, los gráficos y el Excel
+        if (window.PanelGraficos) {
+            var colorTipo = function (t) { return coloresTipo[t] || dashboardColors.slate; };
+            [['pastillasTipos', 'chartTipos'], ['pastillasTipoMes', 'chartMeses']].forEach(function (par) {
+                PanelGraficos.pastillasFiltro({
+                    pastillas: par[0], param: 'tipo_llamado', seleccion: filtrosLista.tipo_llamado, ocultarLeyenda: [par[1]],
+                    opciones: opcionesTipo.map(function (o) { return { valor: o.valor, color: colorTipo(o.valor), cantidad: o.cantidad }; })
+                });
+            });
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasCategoria', param: 'categoria', seleccion: filtrosLista.categoria, ocultarLeyenda: ['chartCategoria'],
+                opciones: opcionesCategoria.map(function (o) { return { valor: o.valor, texto: o.texto, color: colorCategoria(o.texto), cantidad: o.cantidad }; })
+            });
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasEjercicio', param: 'ejercicio', seleccion: filtrosLista.ejercicio, ocultarLeyenda: ['chartDonaEjercicio'],
+                opciones: opcionesEjercicio.map(function (o) { return { valor: o.valor, color: colorParaEjercicio(o.valor), cantidad: o.cantidad }; })
+            });
+        }
     }
 
     // ── Mostrar / ocultar estadísticas ──

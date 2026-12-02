@@ -23,6 +23,10 @@ class RrhhCartaServicioController extends BaseController
         if ($filtro_nivel)        $model->where('nivel_complejidad', $filtro_nivel);
         if ($filtro_especialidad) $model->where('especialidad', $filtro_especialidad);
 
+        // Situación de revista: pueden venir varias (pastillas del panel de Ambulatorio)
+        helper('filtros');
+        aplicar_filtro_lista($model, 'revista', filtro_lista('revista'));
+
         return compact('filtro_hospital', 'filtro_region', 'filtro_nivel', 'filtro_especialidad');
     }
 

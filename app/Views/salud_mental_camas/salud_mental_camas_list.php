@@ -17,18 +17,6 @@
 .smc-breadcrumb a:hover { color: var(--teal); }
 .smc-breadcrumb strong { color: var(--text-main); font-weight: 600; }
 
-.smc-kpi-cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-.smc-kpi-card {
-    background: #fff; border-radius: 12px; border: 0.5px solid var(--border);
-    padding: 12px 14px 14px; min-width: 150px; text-align: center; flex: 1 1 150px;
-}
-.smc-kpi-card-label {
-    display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
-    padding: 4px 12px; border-radius: 14px; margin-bottom: 8px; background: var(--teal); color: #fff;
-}
-.smc-kpi-card.is-navy .smc-kpi-card-label { background: var(--navy); }
-.smc-kpi-card-value { background: #ececec; border-radius: 8px; padding: 9px 0; font-size: 19px; font-weight: 700; color: var(--teal); }
-.smc-kpi-card.is-navy .smc-kpi-card-value { color: var(--navy); }
 
 .smc-panel { background: #fff; border-radius: 12px; border: 0.5px solid var(--border); overflow: hidden; margin-bottom: 16px; }
 .smc-panel-header { padding: 14px 20px; background: var(--navy); }
@@ -73,20 +61,11 @@
         <strong>Camas</strong>
     </div>
 
-    <div class="smc-kpi-cards">
-        <div class="smc-kpi-card">
-            <span class="smc-kpi-card-label">CB ADULTOS</span>
-            <div class="smc-kpi-card-value"><?= number_format($totalCbAdultos, 0, ',', '.') ?></div>
-        </div>
-        <div class="smc-kpi-card">
-            <span class="smc-kpi-card-label">CB PEDIÁTRICOS</span>
-            <div class="smc-kpi-card-value"><?= number_format($totalCbPediatricos, 0, ',', '.') ?></div>
-        </div>
-        <div class="smc-kpi-card is-navy">
-            <span class="smc-kpi-card-label">TOTAL BÁSICAS</span>
-            <div class="smc-kpi-card-value"><?= number_format($totalBasicas, 0, ',', '.') ?></div>
-        </div>
-    </div>
+    <?= view('partials/kpi_cards', ['tarjetas' => [
+        ['label' => 'CB adultos', 'valor' => $totalCbAdultos, 'icono' => 'fa-bed', 'color' => 'teal'],
+        ['label' => 'CB pediátricos', 'valor' => $totalCbPediatricos, 'icono' => 'fa-child', 'color' => 'blue'],
+        ['label' => 'Total básicas', 'valor' => $totalBasicas, 'icono' => 'fa-procedures', 'color' => 'navy'],
+    ]]) ?>
 
     <div class="smc-panel">
         <div class="smc-panel-header">

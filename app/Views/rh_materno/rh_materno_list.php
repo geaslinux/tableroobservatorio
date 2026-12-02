@@ -17,18 +17,6 @@
 .rh-breadcrumb a:hover { color: var(--teal); }
 .rh-breadcrumb strong { color: var(--text-main); font-weight: 600; }
 
-.rh-kpi-cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-.rh-kpi-card {
-    background: #fff; border-radius: 12px; border: 0.5px solid var(--border);
-    padding: 12px 14px 14px; min-width: 150px; text-align: center; flex: 1 1 150px;
-}
-.rh-kpi-card-label {
-    display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
-    padding: 4px 12px; border-radius: 14px; margin-bottom: 8px; background: var(--teal); color: #fff;
-}
-.rh-kpi-card.is-navy .rh-kpi-card-label { background: var(--navy); }
-.rh-kpi-card-value { background: #ececec; border-radius: 8px; padding: 9px 0; font-size: 19px; font-weight: 700; color: var(--teal); }
-.rh-kpi-card.is-navy .rh-kpi-card-value { color: var(--navy); }
 
 .rh-panel { background: #fff; border-radius: 12px; border: 0.5px solid var(--border); overflow: hidden; margin-bottom: 16px; }
 .rh-panel-header { padding: 14px 20px; background: var(--navy); }
@@ -73,32 +61,14 @@
         <strong>Rendimiento Hospitalario Materno Infantil</strong>
     </div>
 
-    <div class="rh-kpi-cards">
-        <div class="rh-kpi-card">
-            <span class="rh-kpi-card-label">TOTAL INGRESOS</span>
-            <div class="rh-kpi-card-value"><?= number_format($totalIngresos, 0, ',', '.') ?></div>
-        </div>
-        <div class="rh-kpi-card">
-            <span class="rh-kpi-card-label">TOTAL ALTAS</span>
-            <div class="rh-kpi-card-value"><?= number_format($totalAltas, 0, ',', '.') ?></div>
-        </div>
-        <div class="rh-kpi-card">
-            <span class="rh-kpi-card-label">TOTAL EGRESOS</span>
-            <div class="rh-kpi-card-value"><?= number_format($totalEgresos, 0, ',', '.') ?></div>
-        </div>
-        <div class="rh-kpi-card">
-            <span class="rh-kpi-card-label">% OCUPACIONAL PROM.</span>
-            <div class="rh-kpi-card-value"><?= number_format($promedioOcupacional * 100, 2, ',', '.') ?>%</div>
-        </div>
-        <div class="rh-kpi-card is-navy">
-            <span class="rh-kpi-card-label">GIRO CAMA PROM.</span>
-            <div class="rh-kpi-card-value"><?= number_format($promedioGiroCama, 2, ',', '.') ?></div>
-        </div>
-        <div class="rh-kpi-card is-navy">
-            <span class="rh-kpi-card-label">PERMANENCIA PROM.</span>
-            <div class="rh-kpi-card-value"><?= number_format($promedioPermanencia, 2, ',', '.') ?></div>
-        </div>
-    </div>
+    <?= view('partials/kpi_cards', ['tarjetas' => [
+        ['label' => 'Total ingresos', 'valor' => $totalIngresos, 'icono' => 'fa-sign-in-alt', 'color' => 'teal'],
+        ['label' => 'Total altas', 'valor' => $totalAltas, 'icono' => 'fa-user-check', 'color' => 'green'],
+        ['label' => 'Total egresos', 'valor' => $totalEgresos, 'icono' => 'fa-sign-out-alt', 'color' => 'blue'],
+        ['label' => '% ocupacional prom.', 'valor' => $promedioOcupacional * 100, 'icono' => 'fa-bed', 'color' => 'amber', 'decimales' => 2, 'sufijo' => '%'],
+        ['label' => 'Giro cama prom.', 'valor' => $promedioGiroCama, 'icono' => 'fa-sync-alt', 'color' => 'navy', 'decimales' => 2],
+        ['label' => 'Permanencia prom.', 'valor' => $promedioPermanencia, 'icono' => 'fa-clock', 'color' => 'purple', 'decimales' => 2],
+    ]]) ?>
 
     <div class="rh-panel">
         <div class="rh-panel-header">

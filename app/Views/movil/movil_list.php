@@ -248,22 +248,13 @@
                 <!-- EJERCICIO -->
                 <div class="ml-filtro-group">
                     <span class="ml-filtro-label">Ejercicio</span>
-                    <select name="ejercicio" class="ml-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($ejercicios as $ej): ?>
-                            <option value="<?= $ej ?>" <?= $filtro_ejercicio == $ej ? 'selected' : '' ?>><?= $ej ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <!-- Selección múltiple: es el mismo filtro que las pastillas de los gráficos -->
+                    <?= select_lista('ejercicio', array_map(static fn ($e) => ['valor' => $e], $ejercicios), $filtro_ejercicio) ?>
                 </div>
                 <!-- TIPO -->
                 <div class="ml-filtro-group">
                     <span class="ml-filtro-label">Tipo</span>
-                    <select name="tipo" class="ml-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($tipos as $t): ?>
-                            <option value="<?= esc($t) ?>" <?= $filtro_tipo == $t ? 'selected' : '' ?>><?= esc($t) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('tipo', array_map(static fn ($t) => ['valor' => $t], $tipos), $filtro_tipo) ?>
                 </div>
                 <!-- ESTADO -->
                 <div class="ml-filtro-group campo-toggle" id="col-estado" style="display:none;">
@@ -325,7 +316,15 @@
                     <div class="ml-kpi-value"><?= number_format((int) $totalGeneralCantidad, 0, ',', '.') ?></div>
                 </div>
             </div>
+            <div class="ml-kpi-card kpi-teal" title="Operativos + logística sobre el total de vehículos">
+                <div class="ml-kpi-icon"><i class="fas fa-check-circle"></i></div>
+                <div class="ml-kpi-content">
+                    <div class="ml-kpi-label">EN SERVICIO</div>
+                    <div class="ml-kpi-value"><?= $disponibilidad === null ? '—' : number_format($disponibilidad, 1, ',', '.') . '%' ?></div>
+                </div>
+            </div>
         </div>
+
                             
         <!-- ── PANEL ESTADÍSTICAS (abierto por defecto) ── -->
         <div class="ml-panel ml-stats-panel" id="statsPanel">
@@ -337,11 +336,12 @@
             </div>
             <div class="" id="statsBody">
 
-        <div class="ml-stats-body">
+        <!-- pg-layout: tabla 40% / gráficos 60% (public/css/panel-graficos.css) -->
+        <div class="ml-stats-body pg-layout">
             <!-- Tabla detalle -->
             <div class="ml-stats-table-wrap">
                 <div class="ml-chart-title" style="text-align:left;">Vehículos por tipo / ejercicio</div>
-                <table class="ml-stats-table">
+                <table class="ml-stats-table" id="tablaStats" data-pg-paginar="10">
                     <thead>
                         <tr><th>Tipo</th><th>Ejercicio</th><th class="num">Cantidad</th></tr>
                     </thead>
@@ -365,18 +365,32 @@
                 </table>
             </div>
 
-            <!-- Gráficos apilados: barras arriba, dona abajo -->
-            <div class="ml-stats-graficos">
+            <!-- Un gráfico a la vez: los botones cambian entre barras y dona (public/js/panel-graficos.js) -->
+            <div class="pg-switch-wrap" data-pg-switch>
+                <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                    <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="barras">
+                        <i class="fas fa-chart-bar"></i> Comparativo por tipo
+                    </button>
+                    <button type="button" role="tab" aria-selected="false" data-pg-ver="dona">
+                        <i class="fas fa-chart-pie"></i> Distribución
+                    </button>
+                </div>
+
+                <!-- Pastillas de filtro real: al hacer clic se recarga la página con el filtro
+                     (cambian la tabla, las tarjetas, los gráficos y el Excel) -->
+                <div class="pg-pills" id="pastillasEjercicio" role="group" aria-label="Filtrar por ejercicio"></div>
+                <div class="pg-pills" id="pastillasTipo" role="group" aria-label="Filtrar por tipo"></div>
+
                 <!-- Barras comparativas -->
-                <div class="ml-chart-box">
+                <div class="ml-chart-box pg-vista is-active" data-pg-vista="barras">
                     <div class="ml-chart-title">Comparativo por tipo (últimos ejercicios)</div>
                     <div class="ml-chart-canvas"><canvas id="chartBarras"></canvas></div>
                 </div>
 
                 <!-- Torta distribución -->
-                <div class="ml-chart-box">
+                <div class="ml-chart-box pg-vista" data-pg-vista="dona">
                     <div class="ml-chart-title">Distribución por ejercicio</div>
-                    <div class="ml-chart-canvas"><canvas id="chartTorta"></canvas></div>
+                    <div class="ml-chart-canvas pg-dona"><canvas id="chartTorta"></canvas></div>
                 </div>
             </div>
         </div>
@@ -444,7 +458,11 @@
     var datosBarras = <?= json_encode($statsBarras) ?>;
     var ejerciciosRecientes = <?= json_encode($statsEjercicios) ?>;
     var datosTorta = <?= json_encode($statsTorta) ?>;
-    var filtroEjercicio = <?= json_encode($filtro_ejercicio) ?>;
+    // Con un solo ejercicio elegido, la dona muestra la distribución por tipo
+    var filtroEjercicio = <?= json_encode(count($filtro_ejercicio) === 1 ? $filtro_ejercicio[0] : '') ?>;
+    var opcionesEjercicio = <?= json_encode($opcionesEjercicio) ?>;
+    var opcionesTipo      = <?= json_encode($opcionesTipo) ?>;
+    var filtrosLista = { ejercicio: <?= json_encode($filtro_ejercicio) ?>, tipo: <?= json_encode($filtro_tipo) ?> };
     var todosLosEjercicios = <?= json_encode($todosLosEjercicios) ?>;
 
     // Colores para cada tipo de móvil
@@ -708,14 +726,8 @@
 
                             // 2. CÁLCULO DINÁMICO Y FORMATO SEGURO:
                             formatter: function(value, context) {
-                                // Obtiene los datos del dataset actual de forma segura
-                                var dataset = context.chart.data.datasets[context.datasetIndex].data;
-                                
-                                // Suma el total dinámicamente en tiempo real
-                                var totalSum = dataset.reduce(function(acc, curr) {
-                                    var num = Number(curr);
-                                    return acc + (isNaN(num) ? 0 : num);
-                                }, 0);
+                                // Total de las secciones visibles (las desmarcadas en las pastillas no cuentan)
+                                var totalSum = totalVisible(context.chart);
 
                                 // Si la suma total es 0, no dibuja nada
                                 if (totalSum === 0) return null;
@@ -737,6 +749,19 @@
                 }
             }
         });
+
+        // Pastillas de filtro real (public/js/panel-graficos.js): ejercicio y tipo
+        if (window.PanelGraficos) {
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasEjercicio', param: 'ejercicio', seleccion: filtrosLista.ejercicio,
+                ocultarLeyenda: ['chartBarras', 'chartTorta'],
+                opciones: opcionesEjercicio.map(function (o) { return { valor: o.valor, color: colorParaEjercicio(o.valor), cantidad: o.cantidad }; })
+            });
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasTipo', param: 'tipo', seleccion: filtrosLista.tipo,
+                opciones: opcionesTipo.map(function (o) { return { valor: o.valor, color: coloresTipo[o.valor] || dashboardColors.slate, cantidad: o.cantidad }; })
+            });
+        }
     })();
 </script>
 <?= $this->endSection() ?>

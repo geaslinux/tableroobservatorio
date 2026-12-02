@@ -23,6 +23,11 @@ class CartaServicioController extends BaseController
         if ($filtro_nivel)        $model->where('nivel_complejidad', $filtro_nivel);
         if ($filtro_especialidad) $model->where('especialidad', $filtro_especialidad);
 
+        // Turno y tipo de profesional: pueden venir varios (pastillas del panel de Ambulatorio)
+        helper('filtros');
+        aplicar_filtro_lista($model, 'turno', filtro_lista('turno'));
+        aplicar_filtro_lista($model, 'tipo_profesional', filtro_lista('tipo_profesional'));
+
         return compact('filtro_hospital', 'filtro_region', 'filtro_nivel', 'filtro_especialidad');
     }
 

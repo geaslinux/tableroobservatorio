@@ -262,34 +262,20 @@
                 <!-- EJERCICIO -->
                 <div class="at-filtro-group">
                     <span class="at-filtro-label">Ejercicio</span>
-                    <select name="ejercicio" class="at-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($ejercicios as $ej): ?>
-                            <option value="<?= $ej ?>" <?= $filtro_ejercicio == $ej ? 'selected' : '' ?>><?= $ej ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <!-- Selección múltiple: es el mismo filtro que las pastillas de los gráficos -->
+                    <?= select_lista('ejercicio', array_map(static fn ($e) => ['valor' => $e], $ejercicios), $filtro_ejercicio, 'at-filtro-select') ?>
                 </div>
 
                 <!-- MES -->
                 <div class="at-filtro-group">
                     <span class="at-filtro-label">Mes</span>
-                    <select name="mes" class="at-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($meses as $m): ?>
-                            <option value="<?= $m ?>" <?= $filtro_mes == $m ? 'selected' : '' ?>><?= $m ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('mes', array_map(static fn ($m) => ['valor' => $m], $meses), $filtro_mes, 'at-filtro-select') ?>
                 </div>
 
                 <!-- BASE / NOMBRE -->
                 <div class="at-filtro-group">
                     <span class="at-filtro-label">Base / Nombre</span>
-                    <select name="nombre" class="at-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($nombres as $n): ?>
-                            <option value="<?= $n ?>" <?= $filtro_nombre == $n ? 'selected' : '' ?>><?= $n ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('nombre', array_map(static fn ($n) => ['valor' => $n], $nombres), $filtro_nombre, 'at-filtro-select', 'Todas') ?>
                 </div>
 
                 <!-- ESTADO — toggle -->
@@ -364,7 +350,15 @@
                     <div class="at-kpi-value"><?= number_format($totalGeneral, 0, ',', '.') ?></div>
                 </div>
             </div>
+            <div class="at-kpi-card kpi-blue" title="Total de asistencias dividido la cantidad de bases">
+                <div class="at-kpi-icon"><i class="fas fa-balance-scale"></i></div>
+                <div class="at-kpi-content">
+                    <div class="at-kpi-label">PROMEDIO POR BASE</div>
+                    <div class="at-kpi-value"><?= $promedioPorBase === null ? '—' : number_format($promedioPorBase, 0, ',', '.') ?></div>
+                </div>
+            </div>
         </div>
+
 
         <!-- ── PANEL ESTADÍSTICAS ── -->
         <div class="at-panel at-stats-panel" id="statsPanel">
@@ -375,11 +369,10 @@
                 </button>
             </div>
             <div id="statsBody">
-                <div class="at-stats-body">
+                <!-- pg-layout: tabla 40% / gráficos 60% (public/css/panel-graficos.css) -->
+                <div class="at-stats-body pg-layout">
                     <!-- Tabla detalle -->
                     <div class="at-stats-table-wrap">
-                        <div class="at-chart-title" style="text-align:left;">Total por base / ejercicio</div>
-                        <table class="at-stats-table">
                         <!-- Tabla paginada en el navegador (el total de abajo suma todas las filas) -->
                         <div class="at-tabla-cab">
                             <div class="at-chart-title" style="text-align:left; margin:0;">Total por base / ejercicio</div>
@@ -395,7 +388,8 @@
                                 </label>
                             <?php endif; ?>
                         </div>
-                        <table class="at-stats-table" id="tablaTotales">
+                        <!-- Paginación: public/js/panel-graficos.js (data-pg-paginar), compatible con las pastillas -->
+                        <table class="at-stats-table" id="tablaTotales" data-pg-paginar="10">
                             <thead>
                                 <tr>
                                     <th>Base</th>
@@ -426,22 +420,26 @@
                             </tfoot>
                             <?php endif; ?>
                         </table>
-                        <?php if (count($statsFilas) > 10): ?>
-                            <div class="at-tabla-pager" id="tablaPager">
-                                <span class="at-tabla-info" id="tablaInfo"></span>
-                                <div class="at-tabla-botones">
-                                    <button type="button" class="bl-btn ghost sm" id="tablaPrev">Anterior</button>
-                                    <span class="at-tabla-pagina" id="tablaPagina"></span>
-                                    <button type="button" class="bl-btn ghost sm" id="tablaNext">Siguiente</button>
-                                </div>
-                            </div>
-                        <?php endif; ?>
                     </div>
 
-                    <!-- Gráficos apilados: barras arriba, dona abajo -->
-                    <div class="at-stats-graficos">
+                    <!-- Un gráfico a la vez: los botones cambian entre barras y dona (public/js/panel-graficos.js) -->
+                    <div class="pg-switch-wrap" data-pg-switch>
+                        <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                            <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="barras">
+                                <i class="fas fa-chart-bar"></i> Comparativo por base
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="dona">
+                                <i class="fas fa-chart-pie"></i> Distribución
+                            </button>
+                        </div>
+
+                        <!-- Pastillas de filtro real: al hacer clic se recarga la página con el filtro
+                             (cambian la tabla, las tarjetas, los gráficos y el Excel) -->
+                        <div class="pg-pills" id="pastillasEjercicio" role="group" aria-label="Filtrar por ejercicio"></div>
+                        <div class="pg-pills" id="pastillasMes" role="group" aria-label="Filtrar por mes"></div>
+
                         <!-- Barras comparativas (paginadas de a 10 bases) -->
-                        <div class="at-chart-box" id="containerBarras">
+                        <div class="at-chart-box pg-vista is-active" id="containerBarras" data-pg-vista="barras">
                             <div class="at-chart-title">Comparativo por base (últimos ejercicios)</div>
                             <div class="at-chart-controls" style="display:flex; justify-content:center; gap:10px; align-items:center; margin-bottom:8px;">
                                 <button type="button" id="btnPrev" class="bl-btn ghost sm" disabled>Anterior</button>
@@ -452,9 +450,9 @@
                         </div>
 
                         <!-- Torta distribución -->
-                        <div class="at-chart-box" id="containerTorta">
+                        <div class="at-chart-box pg-vista" id="containerTorta" data-pg-vista="dona">
                             <div class="at-chart-title">Distribución por ejercicio</div>
-                            <div class="at-chart-canvas"><canvas id="chartTorta"></canvas></div>
+                            <div class="at-chart-canvas pg-dona"><canvas id="chartTorta"></canvas></div>
                         </div>
                     </div>
                 </div>
@@ -496,9 +494,13 @@
     var datosTorta          = <?= json_encode($statsTorta) ?>;
     var todasLasBases       = <?= json_encode($todasLasBases ?? []) ?>;
     var baseColorMapServidor = <?= json_encode($baseColorMap ?? []) ?>;
-    var filtroEjercicio     = <?= json_encode($filtro_ejercicio ?? '') ?>;
-    var filtroMes           = <?= json_encode($filtro_mes ?? '') ?>;
-    var filtroNombre        = <?= json_encode($filtro_nombre ?? '') ?>;
+    // Un solo valor elegido cambia cómo se arman los gráficos; con varios se comparan como "todos"
+    var filtroEjercicio     = <?= json_encode(count($filtro_ejercicio) === 1 ? $filtro_ejercicio[0] : '') ?>;
+    var filtroMes           = <?= json_encode(count($filtro_mes) === 1 ? $filtro_mes[0] : '') ?>;
+    var filtroNombre        = <?= json_encode(count($filtro_nombre) === 1 ? $filtro_nombre[0] : '') ?>;
+    var opcionesEjercicio   = <?= json_encode($opcionesEjercicio) ?>;
+    var opcionesMes         = <?= json_encode($opcionesMes) ?>;
+    var filtrosLista        = { ejercicio: <?= json_encode($filtro_ejercicio) ?>, mes: <?= json_encode($filtro_mes) ?> };
     var todosLosEjercicios  = <?= json_encode($ejercicios ?? []) ?>;
     var ordenMeses          = <?= json_encode($meses ?? []) ?>;
 
@@ -597,6 +599,8 @@
     }
         var paginaActual = 0;
         var tamanoPagina = 10;
+        // Pastillas por ejercicio (public/js/panel-graficos.js); se vuelven a aplicar al cambiar de página
+        var conexionSeries = null;
 
         function inicializarCharts() {
             if (chartsInicializados) return;
@@ -706,6 +710,8 @@
                     actualizarPaginacionUI();
 
                     actualizarGraficoTorta();
+
+                    if (conexionSeries) conexionSeries.aplicar();   // mantener el filtro de las pastillas
                 }
             });
 
@@ -727,6 +733,8 @@
                     actualizarPaginacionUI();
 
                     actualizarGraficoTorta();
+
+                    if (conexionSeries) conexionSeries.aplicar();   // mantener el filtro de las pastillas
                 }
             });
             }
@@ -1321,6 +1329,19 @@
 
 
             actualizarGraficoTorta();
+
+            // Pastillas de filtro real (public/js/panel-graficos.js): ejercicio y mes
+            if (window.PanelGraficos) {
+                PanelGraficos.pastillasFiltro({
+                    pastillas: 'pastillasEjercicio', param: 'ejercicio', seleccion: filtrosLista.ejercicio,
+                    ocultarLeyenda: ['chartBarras'],
+                    opciones: opcionesEjercicio.map(function (o) { return { valor: o.valor, color: colorParaEjercicio(o.valor), cantidad: o.cantidad }; })
+                });
+                PanelGraficos.pastillasFiltro({
+                    pastillas: 'pastillasMes', param: 'mes', seleccion: filtrosLista.mes,
+                    opciones: opcionesMes.map(function (o) { return { valor: o.valor, color: colorParaMes(o.valor), cantidad: o.cantidad }; })
+                });
+            }
         }
 
         btnStats.addEventListener('click', function () {
@@ -1342,37 +1363,16 @@
         inicializarCharts();
     })();//111
 
-    // ── Paginación de la tabla "Total por base / ejercicio" (en el navegador; el total suma todas las filas) ──
+    // ── Tabla "Total por base / ejercicio": la paginación la hace public/js/panel-graficos.js (data-pg-paginar);
+    //    acá solo se conecta el selector "Mostrar N por página" ──
     (function () {
-        var tabla = document.getElementById('tablaTotales');
-        var pager = document.getElementById('tablaPager');
-        if (!tabla || !pager) return;
-        var filas = Array.prototype.slice.call(tabla.tBodies[0].rows);
+        var tabla    = document.getElementById('tablaTotales');
         var selector = document.getElementById('tablaPorPagina');
-        var info = document.getElementById('tablaInfo');
-        var pagina = document.getElementById('tablaPagina');
-        var prev = document.getElementById('tablaPrev');
-        var next = document.getElementById('tablaNext');
-        var porPagina = 10;
-        var actual = 0;
-        var fmt = new Intl.NumberFormat('es-AR');
-
-        function mostrar() {
-            var total = filas.length;
-            var paginas = Math.max(1, Math.ceil(total / porPagina));
-            actual = Math.min(Math.max(0, actual), paginas - 1);
-            var desde = actual * porPagina;
-            var hasta = Math.min(total, desde + porPagina);
-            filas.forEach(function (tr, i) { tr.style.display = i >= desde && i < hasta ? '' : 'none'; });
-            info.textContent = 'Mostrando ' + fmt.format(desde + 1) + '–' + fmt.format(hasta) + ' de ' + fmt.format(total);
-            pagina.textContent = 'Página ' + (actual + 1) + ' de ' + paginas;
-            prev.disabled = actual === 0;
-            next.disabled = actual >= paginas - 1;
-        }
-        prev.addEventListener('click', function () { actual--; mostrar(); });
-        next.addEventListener('click', function () { actual++; mostrar(); });
-        if (selector) selector.addEventListener('change', function () { porPagina = parseInt(selector.value, 10) || 10; actual = 0; mostrar(); });
-        mostrar();
+        if (!tabla || !selector || !window.PanelGraficos) return;
+        PanelGraficos.iniciarPaginador(tabla);
+        selector.addEventListener('change', function () {
+            if (tabla.pgCambiarPorPagina) tabla.pgCambiarPorPagina(selector.value);
+        });
     })();
 </script>
 <?= $this->endSection() ?>

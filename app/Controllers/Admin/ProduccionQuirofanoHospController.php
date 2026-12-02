@@ -236,6 +236,24 @@ class ProduccionQuirofanoHospController extends BaseController
         $model = model('ProduccionQuirofanoHospModel')->withNombres();
         $this->aplicarFiltros($model);
 
+        // Filtros del panel de Quirófano: región (withNombres() ya une la tabla efector),
+        // tipo de cirugía y complejidad (filas con cirugías del tipo / la complejidad elegidos)
+        aplicar_filtro_lista($model, 'efector.region', filtro_lista('region'));
+        $tipos = filtro_lista('tipo_cirugia');
+        $columnasTipo = ['Urgencia' => 'cirugias_urgencia', 'Programadas' => 'total_cirugias_programadas'];
+        if ($tipos) {
+            $model->groupStart();
+            foreach ($tipos as $t) if (isset($columnasTipo[$t])) $model->orWhere('produccion_quirofano_hosp.' . $columnasTipo[$t] . ' >', 0);
+            $model->groupEnd();
+        }
+        $complejidades = filtro_lista('complejidad');
+        $columnasComp = ['Alta' => 'cirugias_prog_alta', 'Mediana' => 'cirugias_prog_mediana', 'Baja' => 'cirugias_prog_baja', 'Desconocida' => 'cirugias_prog_desconocido'];
+        if ($complejidades) {
+            $model->groupStart();
+            foreach ($complejidades as $c) if (isset($columnasComp[$c])) $model->orWhere('produccion_quirofano_hosp.' . $columnasComp[$c] . ' >', 0);
+            $model->groupEnd();
+        }
+
         $registros = $model
             ->orderBy('produccion_quirofano_hosp.ejercicio', 'DESC')
             ->orderBy('efector.nombre', 'ASC')

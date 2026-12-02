@@ -17,20 +17,22 @@ class CallCenterController extends BaseController
 private function aplicarFiltros($model, $ejercicios = [])
 {
     $ejercicioRaw   = $this->request->getGet('ejercicio'); // null = primera carga
-    $filtro_mes     = $this->request->getGet('mes')    ?? '';
+    // Ejercicio y mes admiten varios valores (desplegable múltiple y pastillas de los gráficos)
+    $filtro_mes     = filtro_lista('mes');
     $filtro_estado  = $this->request->getGet('estado') ?? '';
     $filtro_desde   = $this->fechaValida($this->request->getGet('desde'));
     $filtro_hasta   = $this->fechaValida($this->request->getGet('hasta'));
 
     // Si es la primera carga (sin GET), se usa por defecto el último ejercicio cargado
+    // (si vino vacío = "Todos", se respeta)
     if ($ejercicioRaw === null) {
-        $filtro_ejercicio = $ejercicios[0] ?? '';
+        $filtro_ejercicio = isset($ejercicios[0]) ? [(string) $ejercicios[0]] : [];
     } else {
-        $filtro_ejercicio = $ejercicioRaw;
+        $filtro_ejercicio = filtro_lista('ejercicio');
     }
 
-    if ($filtro_ejercicio !== '') $model->where('call_center.ejercicio', $filtro_ejercicio);
-    if ($filtro_mes)              $model->where('call_center.mes', $filtro_mes);
+    aplicar_filtro_lista($model, 'call_center.ejercicio', $filtro_ejercicio);
+    aplicar_filtro_lista($model, 'call_center.mes', $filtro_mes);
     if ($filtro_desde !== '')     $model->where('call_center.fecha >=', $filtro_desde);
     if ($filtro_hasta !== '')     $model->where('call_center.fecha <=', $filtro_hasta);
 
@@ -64,13 +66,18 @@ public function index()
     $filtros = $this->aplicarFiltros($model, $ejercicios);
     $ordenMeses = implode(',', array_map(fn($m) => "'$m'", $this->mesesValidos));
 
+    // Opciones de las pastillas con su cantidad de llamadas: cada filtro se calcula sin sí mismo,
+    // así las opciones desmarcadas siguen a la vista para volver a marcarlas
+    $opcionesEjercicio = $this->opcionesLista($filtros, 'ejercicio');
+    $opcionesMes       = $this->opcionesLista($filtros, 'mes');
+
     $registros = $model->orderBy('ejercicio', 'ASC')
                        ->orderBy("FIELD(mes,{$ordenMeses})", '')
                        ->orderBy('fecha', 'ASC')
                        ->findAll();
 
     // El total de cada fila es atendidos + abandonadas (así cierra siempre con sus partes)
-    $porMes = $porDia = $porEjercicio = [];
+    $porMes = $porDia = $porEjercicio = $ejercicioDesglose = [];
     $totalAtendidos = $totalAbandonadas = 0;
     foreach ($registros as $r) {
         $at = (int) $r->atendidos;
@@ -89,7 +96,14 @@ public function index()
         $porDia[$kDia]['abandonadas'] += $ab;
 
         $porEjercicio[$r->ejercicio] = ($porEjercicio[$r->ejercicio] ?? 0) + $at + $ab;
+
+        // Tarjeta: llamadas por ejercicio con atendidas y abandonadas
+        $ejercicioDesglose[$r->ejercicio] ??= ['ejercicio' => (string) $r->ejercicio, 'total' => 0, 'atendidos' => 0, 'abandonadas' => 0];
+        $ejercicioDesglose[$r->ejercicio]['total']       += $at + $ab;
+        $ejercicioDesglose[$r->ejercicio]['atendidos']   += $at;
+        $ejercicioDesglose[$r->ejercicio]['abandonadas'] += $ab;
     }
+    krsort($ejercicioDesglose);
 
     $conTotal = function (array $filas) {
         return array_values(array_map(function ($f) {
@@ -133,7 +147,34 @@ public function index()
         'porMes'             => $porMes,
         'porDia'             => $porDia,
         'porEjercicio'       => $porEjercicio,
+        'ejercicioDesglose'  => array_values($ejercicioDesglose),
+        'opcionesEjercicio'  => $opcionesEjercicio,
+        'opcionesMes'        => $opcionesMes,
     ]));
+}
+
+// Opciones de una pastilla (ejercicio o mes) con su total de llamadas, aplicando los demás filtros
+private function opcionesLista(array $f, string $campo): array
+{
+    $b = \Config\Database::connect()->table('call_center')
+        ->select("call_center.{$campo} AS valor, SUM(call_center.atendidos + call_center.abandonadas) AS cantidad")
+        ->groupBy('call_center.' . $campo);
+    if ($campo !== 'ejercicio') aplicar_filtro_lista($b, 'call_center.ejercicio', $f['filtro_ejercicio']);
+    if ($campo !== 'mes')       aplicar_filtro_lista($b, 'call_center.mes', $f['filtro_mes']);
+    if ($f['filtro_desde'] !== '') $b->where('call_center.fecha >=', $f['filtro_desde']);
+    if ($f['filtro_hasta'] !== '') $b->where('call_center.fecha <=', $f['filtro_hasta']);
+    if ($f['filtro_estado'] != '') {
+        $b->where('call_center.estado', $f['filtro_estado']);
+    } else {
+        $b->whereIn('call_center.estado', ['activo', 'desactivado']);
+    }
+    $filas = array_column($b->get()->getResultArray(), 'cantidad', 'valor');
+
+    // Meses en orden del calendario; ejercicios de menor a mayor
+    $orden = $campo === 'mes' ? array_values(array_intersect($this->mesesValidos, array_keys($filas))) : array_keys($filas);
+    if ($campo !== 'mes') sort($orden);
+
+    return array_map(static fn ($v) => ['valor' => (string) $v, 'cantidad' => (int) $filas[$v]], $orden);
 }
     // ─── Marcar visto ────────────────────────────────────────────────────
     public function marcarVisto()

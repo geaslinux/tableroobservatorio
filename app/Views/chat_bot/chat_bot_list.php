@@ -219,13 +219,14 @@
 
 <?php
     $fmt = function ($n) { return number_format((int) $n, 0, ',', '.'); };
+    // Los filtros de lista viajan como arreglo (region[]=VALLE&region[]=PUNA)
     $queryExport = http_build_query(array_filter([
         'ejercicio' => $filtro_ejercicio,
         'mes'       => $filtro_mes,
         'efector'   => $filtro_efector,
         'region'    => $filtro_region,
         'estado'    => $filtro_estado,
-    ], 'strlen'));
+    ], static fn ($v) => is_array($v) ? $v !== [] : strlen((string) $v) > 0));
 ?>
 
 <!-- BREADCRUMB -->
@@ -263,47 +264,26 @@
                 <!-- EJERCICIO -->
                 <div class="cb-filtro-group">
                     <span class="cb-filtro-label">Ejercicio</span>
-                    <select name="ejercicio" class="cb-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($ejercicios as $ej): ?>
-                            <option value="<?= esc($ej) ?>" <?= $filtro_ejercicio == $ej ? 'selected' : '' ?>><?= esc($ej) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <!-- Selección múltiple: es el mismo filtro que las pastillas de los gráficos -->
+                    <?= select_lista('ejercicio', array_map(static fn ($e) => ['valor' => $e], $ejercicios), $filtro_ejercicio, 'cb-filtro-select') ?>
                 </div>
 
                 <!-- MES -->
                 <div class="cb-filtro-group">
                     <span class="cb-filtro-label">Mes</span>
-                    <select name="mes" class="cb-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($meses as $m): ?>
-                            <option value="<?= esc($m) ?>" <?= $filtro_mes == $m ? 'selected' : '' ?>><?= esc($m) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('mes', array_map(static fn ($m) => ['valor' => $m], $meses), $filtro_mes, 'cb-filtro-select') ?>
                 </div>
 
                 <!-- REGIÓN -->
                 <div class="cb-filtro-group">
                     <span class="cb-filtro-label">Región</span>
-                    <select name="region" class="cb-filtro-select">
-                        <option value="">Todas</option>
-                        <?php foreach ($regiones as $reg): ?>
-                            <option value="<?= esc($reg) ?>" <?= $filtro_region == $reg ? 'selected' : '' ?>><?= esc($reg) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('region', array_map(static fn ($r) => ['valor' => $r], $regiones), $filtro_region, 'cb-filtro-select', 'Todas') ?>
                 </div>
 
                 <!-- HOSPITAL -->
                 <div class="cb-filtro-group">
                     <span class="cb-filtro-label">Hospital</span>
-                    <select name="efector" class="cb-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($efectores as $ef): ?>
-                            <option value="<?= esc($ef->efector_id) ?>" <?= $filtro_efector == $ef->efector_id ? 'selected' : '' ?>>
-                                <?= esc($ef->nombre) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('efector', array_map(static fn ($ef) => ['valor' => $ef->efector_id, 'texto' => $ef->nombre], $efectores), $filtro_efector, 'cb-filtro-select') ?>
                 </div>
 
                 <!-- ESTADO — toggle -->
@@ -381,6 +361,7 @@
             </div>
         </div>
 
+
         <!-- ── PANEL ESTADÍSTICAS (abierto por defecto) ── -->
         <div class="cb-panel cb-stats-panel" id="statsPanel">
             <div class="cb-stats-header">
@@ -390,11 +371,12 @@
                 </button>
             </div>
             <div id="statsBody">
-                <div class="cb-stats-body">
+                <!-- pg-layout: tabla 40% / gráficos 60% (public/css/panel-graficos.css) -->
+                <div class="cb-stats-body pg-layout">
                     <!-- Tabla: hospital / mes / turnos -->
                     <div class="cb-stats-table-wrap">
                         <div class="cb-chart-title" style="text-align:left;">Turnos otorgados por hospital y mes</div>
-                        <table class="cb-stats-table">
+                        <table class="cb-stats-table" id="tablaStats" data-pg-paginar="10">
                             <thead>
                                 <tr>
                                     <th>Hospital</th>
@@ -427,26 +409,39 @@
                         </table>
                     </div>
 
-                    <!-- Gráficos -->
-                    <div class="cb-stats-graficos">
-                        <!-- Barras: turnos por mes, de mayor a menor -->
-                        <div class="cb-chart-box">
-                            <div class="cb-chart-title">Turnos otorgados mensualmente</div>
-                            <div class="cb-chart-canvas" style="height:340px;"><canvas id="chartMeses"></canvas></div>
+                    <!-- Un gráfico a la vez: los botones cambian entre barras, línea y dona (public/js/panel-graficos.js) -->
+                    <div class="pg-switch-wrap" data-pg-switch>
+                        <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                            <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="barras">
+                                <i class="fas fa-chart-bar"></i> Turnos por mes
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="linea">
+                                <i class="fas fa-chart-line"></i> Evolución mensual
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="dona">
+                                <i class="fas fa-chart-pie"></i> Por región
+                            </button>
                         </div>
 
-                        <div class="cb-graficos-fila">
-                            <!-- Línea: evolución mensual -->
-                            <div class="cb-chart-box">
-                                <div class="cb-chart-title">Evolución mensual</div>
-                                <div class="cb-chart-canvas"><canvas id="chartEvolucion"></canvas></div>
-                            </div>
+                        <!-- Barras: turnos por mes, de mayor a menor -->
+                        <div class="cb-chart-box pg-vista is-active" data-pg-vista="barras">
+                            <div class="cb-chart-title">Turnos otorgados mensualmente</div>
+                            <div class="pg-pills" id="pastillasMeses" role="group" aria-label="Filtrar por ejercicio"></div>
+                            <div class="cb-chart-canvas" style="height:380px;"><canvas id="chartMeses"></canvas></div>
+                        </div>
 
-                            <!-- Torta: distribución por región -->
-                            <div class="cb-chart-box">
-                                <div class="cb-chart-title">Distribución por región</div>
-                                <div class="cb-chart-canvas"><canvas id="chartRegion"></canvas></div>
-                            </div>
+                        <!-- Línea: evolución mensual -->
+                        <div class="cb-chart-box pg-vista" data-pg-vista="linea">
+                            <div class="cb-chart-title">Evolución mensual</div>
+                            <div class="pg-pills" id="pastillasEvolucion" role="group" aria-label="Filtrar por ejercicio"></div>
+                            <div class="cb-chart-canvas" style="height:380px;"><canvas id="chartEvolucion"></canvas></div>
+                        </div>
+
+                        <!-- Torta: distribución por región, con pastillas por región (reemplazan a la leyenda) -->
+                        <div class="cb-chart-box pg-vista" data-pg-vista="dona">
+                            <div class="cb-chart-title">Distribución por región</div>
+                            <div class="pg-pills" id="pastillasRegion" role="group" aria-label="Filtrar por región"></div>
+                            <div class="cb-chart-canvas pg-dona"><canvas id="chartRegion"></canvas></div>
                         </div>
                     </div>
                 </div>
@@ -523,6 +518,10 @@ document.addEventListener('DOMContentLoaded', function () {
     // ── Datos desde PHP ──
     var porMes    = <?= json_encode($porMes) ?>;      // [{etiqueta, turnos}] en orden cronológico
     var porRegion = <?= json_encode($porRegion) ?>;   // {region: turnos}
+    // Filtros de varios valores: opciones completas (con su cantidad) y las elegidas
+    var opcionesEjercicio = <?= json_encode($opcionesEjercicio) ?>;
+    var opcionesRegion    = <?= json_encode($opcionesRegion) ?>;
+    var filtrosLista = { ejercicio: <?= json_encode($filtro_ejercicio) ?>, region: <?= json_encode($filtro_region) ?> };
 
     // Colores de la planilla de referencia
     var COLOR_BARRA = dashboardColors.primary;
@@ -631,7 +630,11 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         };
 
-        // 3. Dona: distribución por región
+        // 3. Dona: distribución por región (color fijo por región según la lista completa: no cambia al filtrar)
+        function colorRegion(r) {
+            var i = opcionesRegion.map(function (o) { return o.valor; }).indexOf(r);
+            return coloresRegion[(i < 0 ? 0 : i) % coloresRegion.length];
+        }
         var regiones = Object.keys(porRegion);
         var valoresRegion = regiones.map(function (r) { return porRegion[r]; });
         crearGrafico(document.getElementById('chartRegion'), 'Sin turnos por región para los filtros elegidos', {
@@ -641,7 +644,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 labels: regiones,
                 datasets: [{
                     data: valoresRegion,
-                    backgroundColor: regiones.map(function (r, i) { return coloresRegion[i % coloresRegion.length]; }),
+                    backgroundColor: regiones.map(colorRegion),
                     borderColor: '#ffffff',
                     borderWidth: 2
                 }]
@@ -658,7 +661,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     tooltip: {
                         callbacks: {
                             label: function (ctx) {
-                                var total = valoresRegion.reduce(function (a, b) { return a + b; }, 0);
+                                var total = totalVisible(ctx.chart);   // solo las regiones visibles
                                 return ctx.label + ': ' + formatoNumero(ctx.parsed) + ' (' + formatoNumero(Math.round(ctx.parsed * 1000 / total) / 10) + '%)';
                             }
                         }
@@ -670,8 +673,8 @@ document.addEventListener('DOMContentLoaded', function () {
                             return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) < 150 ? '#ffffff' : '#2d3748';
                         },
                         font: { size: 11 },
-                        formatter: function (v) {
-                            var total = valoresRegion.reduce(function (a, b) { return a + b; }, 0);
+                        formatter: function (v, ctx) {
+                            var total = totalVisible(ctx.chart);   // solo las regiones visibles
                             var pct = total ? v * 100 / total : 0;
                             return pct >= 4 ? pct.toLocaleString('es-AR', { maximumFractionDigits: 1 }) + '%' : '';
                         }
@@ -679,6 +682,22 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
         });
+
+        // Pastillas de filtro real (public/js/panel-graficos.js): al hacer clic se recarga la página con el filtro,
+        // así cambian juntos la tabla, las tarjetas, los gráficos y el Excel
+        if (window.PanelGraficos) {
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasRegion', param: 'region', seleccion: filtrosLista.region, ocultarLeyenda: ['chartRegion'],
+                opciones: opcionesRegion.map(function (o) { return { valor: o.valor, color: colorRegion(o.valor), cantidad: o.cantidad }; })
+            });
+            // Por ejercicio en las barras por mes y en la evolución
+            [['pastillasMeses', 'chartMeses'], ['pastillasEvolucion', 'chartEvolucion']].forEach(function (par) {
+                PanelGraficos.pastillasFiltro({
+                    pastillas: par[0], param: 'ejercicio', seleccion: filtrosLista.ejercicio, ocultarLeyenda: [par[1]],
+                    opciones: opcionesEjercicio.map(function (o, i) { return { valor: o.valor, color: chartPalette[i % chartPalette.length], cantidad: o.cantidad }; })
+                });
+            });
+        }
     }
 
     // ── Mostrar / ocultar estadísticas ──

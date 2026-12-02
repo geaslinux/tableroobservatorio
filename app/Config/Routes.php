@@ -235,7 +235,7 @@ $routes->post('guardia',          'GuardiaController::store',       ['as' => 'gu
 $routes->get('guardia/(:any)',    'GuardiaController::show/$1',     ['as' => 'guardia_show']);
 $routes->put('guardia',           'GuardiaController::update',      ['as' => 'guardia_update']);
 $routes->delete('guardia',        'GuardiaController::destroy',     ['as' => 'guardia_destroy']);
-$routes->get('guardia-export',    'GuardiaController::export',      ['as' => 'guardia_export']);
+$routes->get('guardia-export',    'GuardiaController::export',      ['as' => 'guardia_export', 'filter' => 'permiso: LISTADO PERSONA']);
 $routes->get('guardia-visto',     'GuardiaController::marcarVisto', ['as' => 'guardia_visto']);
 
 
@@ -246,7 +246,7 @@ $routes->post('produccion-quirofano',          'ProduccionQuirofanoController::s
 $routes->get('produccion-quirofano/(:num)',    'ProduccionQuirofanoController::edit/$1', ['as' => 'produccion_quirofano_edit']);
 $routes->put('produccion-quirofano/(:num)',    'ProduccionQuirofanoController::update/$1',['as' => 'produccion_quirofano_update']);
 $routes->delete('produccion-quirofano',        'ProduccionQuirofanoController::destroy', ['as' => 'produccion_quirofano_destroy']);
-$routes->get('produccion-quirofano-export',    'ProduccionQuirofanoController::export',  ['as' => 'produccion_quirofano_export']);
+$routes->get('produccion-quirofano-export',    'ProduccionQuirofanoController::export',  ['as' => 'produccion_quirofano_export', 'filter' => 'permiso: LISTADO PERSONA']);
 
 // ── Producción Quirófano Hospitalario ────────────────────────────────────────
 $routes->get('quirofano',           'ProduccionQuirofanoHospController::index',       ['as' => 'quirofano_list']);
@@ -255,7 +255,7 @@ $routes->post('quirofano',          'ProduccionQuirofanoHospController::store', 
 $routes->get('quirofano/(:num)',    'ProduccionQuirofanoHospController::show/$1',     ['as' => 'quirofano_show']);
 $routes->put('quirofano/(:num)',    'ProduccionQuirofanoHospController::update/$1',   ['as' => 'quirofano_update']);
 $routes->delete('quirofano',        'ProduccionQuirofanoHospController::destroy',     ['as' => 'quirofano_destroy']);
-$routes->get('quirofano-export',    'ProduccionQuirofanoHospController::export',      ['as' => 'quirofano_export']);
+$routes->get('quirofano-export',    'ProduccionQuirofanoHospController::export',      ['as' => 'quirofano_export', 'filter' => 'permiso: LISTADO PERSONA']);
 $routes->get('quirofano-visto',     'ProduccionQuirofanoHospController::marcarVisto', ['as' => 'quirofano_visto']);
 
 
@@ -265,7 +265,7 @@ $routes->post('lista-espera',          'ListaEsperaController::store',       ['a
 $routes->get('lista-espera/(:num)',    'ListaEsperaController::show/$1',     ['as' => 'lista_espera_show']);
 $routes->put('lista-espera/(:num)',    'ListaEsperaController::update/$1',   ['as' => 'lista_espera_update']);
 $routes->delete('lista-espera',        'ListaEsperaController::destroy',     ['as' => 'lista_espera_destroy']);
-$routes->get('lista-espera-export',    'ListaEsperaController::export',      ['as' => 'lista_espera_export']);
+$routes->get('lista-espera-export',    'ListaEsperaController::export',      ['as' => 'lista_espera_export', 'filter' => 'permiso: LISTADO PERSONA']);
 $routes->get('lista-espera-visto',     'ListaEsperaController::marcarVisto', ['as' => 'lista_espera_visto']);
 
 $routes->post('especialidad', 'ListaEsperaController::storeEspecialidad', ['as' => 'especialidad_store']);

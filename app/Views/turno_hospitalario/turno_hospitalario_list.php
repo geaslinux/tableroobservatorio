@@ -172,29 +172,6 @@
     .th-filtro-select { max-width: 100%; }
     .th-filtro-efector { width: 260px; }
 
-    /* ── Tarjetas (diseño de la planilla: franja gris con etiqueta de color) ── */
-    .th-banda {
-        background: #eef1f5; border-radius: 16px;
-        padding: 30px 18px 20px; margin-bottom: 18px;
-        display: flex; flex-wrap: wrap; justify-content: center; gap: 30px 20px;
-    }
-    .th-card {
-        position: relative; background: #fff; border-radius: 12px;
-        box-shadow: 0 3px 8px rgba(0,0,0,.12);
-        flex: 0 1 200px; min-height: 92px;
-        padding: 24px 14px 12px; text-align: center; box-sizing: border-box;
-    }
-    .th-pill {
-        position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
-        padding: 4px 18px; border-radius: 999px; white-space: nowrap;
-        color: #fff; font-weight: 700; font-size: 14px; letter-spacing: .3px;
-    }
-    .th-valor { font-size: 32px; line-height: 1.1; color: #3aafbf; }
-    .th-sub   { font-size: 11px; color: #718096; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .th-card.es-principal .th-valor { color: #263a5a; }
-    .th-card.es-total { background: #263a5a; }
-    .th-card.es-total .th-valor { color: #fff; font-weight: 600; }
-    .th-card.es-total .th-sub   { color: #cbd5e0; }
 
     /* Estadísticas: tablas a la izquierda, gráficos a la derecha */
     .th-stats-body {
@@ -245,7 +222,6 @@
         .th-stats-body { padding: 12px; }
         .th-filtro-group { flex: 1 1 100%; }
         .th-filtro-select, .th-filtro-efector { width: 100%; }
-        .th-card { flex: 1 1 100%; }
         .th-chart-canvas { height: 280px; }
     }
 </style>
@@ -255,13 +231,14 @@
     $pct = function ($parte, $total) { return $total > 0 ? number_format($parte * 100 / $total, 0, ',', '.') . '%' : '—'; };
     $pctKpi = function ($p) { return number_format($p, 1, ',', '.') . '%'; };
 
+    // Los filtros de lista viajan como arreglo (efector[]=3&efector[]=8)
     $queryExport = http_build_query(array_filter([
         'ejercicio' => $filtro_ejercicio,
         'mes'       => $filtro_mes,
         'efector'   => $filtro_efector,
         'region'    => $filtro_region,
         'estado'    => $filtro_estado,
-    ], 'strlen'));
+    ], static fn ($v) => is_array($v) ? $v !== [] : strlen((string) $v) > 0));
 ?>
 
 <!-- BREADCRUMB -->
@@ -296,42 +273,23 @@
             <div class="th-filtro-bar">
                 <div class="th-filtro-group">
                     <span class="th-filtro-label">Ejercicio</span>
-                    <select name="ejercicio" class="th-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($ejercicios as $ej): ?>
-                            <option value="<?= esc($ej) ?>" <?= $filtro_ejercicio == $ej ? 'selected' : '' ?>><?= esc($ej) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <!-- Selección múltiple: es el mismo filtro que las pastillas de los gráficos -->
+                    <?= select_lista('ejercicio', array_map(static fn ($e) => ['valor' => $e], $ejercicios), $filtro_ejercicio, 'th-filtro-select') ?>
                 </div>
 
                 <div class="th-filtro-group">
                     <span class="th-filtro-label">Mes</span>
-                    <select name="mes" class="th-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($meses as $m): ?>
-                            <option value="<?= esc($m) ?>" <?= $filtro_mes == $m ? 'selected' : '' ?>><?= esc($m) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('mes', array_map(static fn ($m) => ['valor' => $m], $meses), $filtro_mes, 'th-filtro-select') ?>
                 </div>
 
                 <div class="th-filtro-group">
                     <span class="th-filtro-label">Región</span>
-                    <select name="region" class="th-filtro-select">
-                        <option value="">Todas</option>
-                        <?php foreach ($regiones as $r): ?>
-                            <option value="<?= esc($r) ?>" <?= $filtro_region == $r ? 'selected' : '' ?>><?= esc($r) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('region', array_map(static fn ($r) => ['valor' => $r], $regiones), $filtro_region, 'th-filtro-select', 'Todas') ?>
                 </div>
 
                 <div class="th-filtro-group">
                     <span class="th-filtro-label">Efector</span>
-                    <select name="efector" class="th-filtro-select th-filtro-efector">
-                        <option value="">Todos</option>
-                        <?php foreach ($efectores as $e): ?>
-                            <option value="<?= $e->efector_id ?>" <?= $filtro_efector == $e->efector_id ? 'selected' : '' ?>><?= esc($e->nombre) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('efector', array_map(static fn ($e) => ['valor' => $e->efector_id, 'texto' => $e->nombre], $efectores), $filtro_efector, 'th-filtro-select th-filtro-efector') ?>
                 </div>
 
                 <!-- ESTADO — toggle -->
@@ -365,35 +323,15 @@
         </form>
 
         <!-- ── TARJETAS ── -->
-        <div class="th-banda">
-            <div class="th-card es-principal">
-                <span class="th-pill" style="background:#263a5a;">ATENDIDOS</span>
-                <div class="th-valor"><?= $fmt($kpi['atendidos']) ?></div>
-                <div class="th-sub"><?= $pctKpi($kpi['pct_atendidos']) ?> de los otorgados</div>
-            </div>
-            <div class="th-card">
-                <span class="th-pill" style="background:#3aafbf;">AUSENTES</span>
-                <div class="th-valor"><?= $fmt($kpi['ausentes']) ?></div>
-                <div class="th-sub"><?= $pctKpi($kpi['pct_ausentes']) ?> de los otorgados</div>
-            </div>
-            <div class="th-card">
-                <span class="th-pill" style="background:#3aafbf;">CANCELADOS</span>
-                <div class="th-valor"><?= $fmt($kpi['cancelados']) ?></div>
-                <div class="th-sub"><?= $pctKpi($kpi['pct_cancelados']) ?> de los otorgados</div>
-            </div>
-            <div class="th-card">
-                <span class="th-pill" style="background:#3aafbf;">SIN CODIFICAR</span>
-                <div class="th-valor"><?= $fmt($kpi['sin_codificar']) ?></div>
-                <div class="th-sub"><?= $pctKpi($kpi['pct_sin_codificar']) ?> de los otorgados</div>
-            </div>
-            <div class="th-card es-total">
-                <span class="th-pill" style="background:#3aafbf;">TOTAL OTORGADOS</span>
-                <div class="th-valor"><?= $fmt($kpi['total']) ?></div>
-                <div class="th-sub" title="<?= esc($kpi['efector_top'] ?? '') ?>">
-                    <?= $kpi['efectores'] ? $fmt($kpi['efectores']) . ' efector(es) · más turnos: ' . esc($kpi['efector_top']) : 'sin datos' ?>
-                </div>
-            </div>
-        </div>
+        <?= view('partials/kpi_cards', ['tarjetas' => [
+            ['label' => 'Atendidos', 'valor' => (int) $kpi['atendidos'], 'icono' => 'fa-user-check', 'color' => 'teal', 'sub' => $pctKpi($kpi['pct_atendidos']) . ' de los otorgados'],
+            ['label' => 'Ausentes', 'valor' => (int) $kpi['ausentes'], 'icono' => 'fa-user-times', 'color' => 'amber', 'sub' => $pctKpi($kpi['pct_ausentes']) . ' de los otorgados'],
+            ['label' => 'Cancelados', 'valor' => (int) $kpi['cancelados'], 'icono' => 'fa-ban', 'color' => 'red', 'sub' => $pctKpi($kpi['pct_cancelados']) . ' de los otorgados'],
+            ['label' => 'Sin codificar', 'valor' => (int) $kpi['sin_codificar'], 'icono' => 'fa-question-circle', 'color' => 'purple', 'sub' => $pctKpi($kpi['pct_sin_codificar']) . ' de los otorgados'],
+            ['label' => 'Total otorgados', 'valor' => (int) $kpi['total'], 'icono' => 'fa-calendar-check', 'color' => 'navy',
+             'sub' => $kpi['efectores'] ? $fmt($kpi['efectores']) . ' efector(es) · más turnos: ' . $kpi['efector_top'] : 'sin datos'],
+        ]]) ?>
+
 
         <!-- ── PANEL ESTADÍSTICAS ── -->
         <div class="th-panel th-stats-panel" id="statsPanel">
@@ -404,7 +342,8 @@
                 </button>
             </div>
             <div id="statsBody">
-                <div class="th-stats-body">
+                <!-- pg-layout: tablas 40% / gráficos 60% (public/css/panel-graficos.css) -->
+                <div class="th-stats-body pg-layout">
 
                     <!-- ════ TABLAS ════ -->
                     <div class="th-stats-tablas">
@@ -412,11 +351,11 @@
                         <!-- 1. Cantidades por mes y efector -->
                         <div class="th-stats-table-wrap">
                             <div class="th-chart-title" style="text-align:left;">Turnos por mes y efector</div>
-                            <table class="th-stats-table" data-paginar="10">
+                            <table class="th-stats-table" id="tablaCantidades" data-pg-paginar="10">
                                 <thead>
                                     <tr>
                                         <th>Mes</th><th>Efector</th>
-                                        <th class="num">Turnos atendidos</th><th class="num">Ausentes</th>
+                                        <th class="num">Atendidos</th><th class="num">Ausentes</th>
                                         <th class="num">Cancelados</th><th class="num">Sin codificar</th>
                                         <th class="num">Total otorgados</th>
                                     </tr>
@@ -427,7 +366,7 @@
                                     <?php endif; ?>
                                     <?php foreach ($porFila as $f): ?>
                                     <tr>
-                                        <td><?= esc($f['mes']) ?><?= count($todosLosEjercicios) > 1 && $filtro_ejercicio === '' ? ' ' . esc($f['ejercicio']) : '' ?></td>
+                                        <td><?= esc($f['mes']) ?><?= count($todosLosEjercicios) > 1 && count($filtro_ejercicio) !== 1 ? ' ' . esc($f['ejercicio']) : '' ?></td>
                                         <td class="th-efector"><?= esc($f['efector']) ?></td>
                                         <td class="num"><?= $fmt($f['atendidos']) ?></td>
                                         <td class="num"><?= $fmt($f['ausentes']) ?></td>
@@ -455,7 +394,7 @@
                         <!-- 2. Porcentajes por mes y efector -->
                         <div class="th-stats-table-wrap">
                             <div class="th-chart-title" style="text-align:left;">% sobre los turnos otorgados</div>
-                            <table class="th-stats-table es-pct" data-paginar="10">
+                            <table class="th-stats-table es-pct" id="tablaPorcentajes" data-pg-paginar="10">
                                 <thead>
                                     <tr>
                                         <th>Mes</th><th>Efector</th>
@@ -470,7 +409,7 @@
                                     <?php foreach ($porFila as $f): ?>
                                         <?php $pa = $f['total'] > 0 ? $f['atendidos'] / $f['total'] : 0; ?>
                                     <tr>
-                                        <td><?= esc($f['mes']) ?><?= count($todosLosEjercicios) > 1 && $filtro_ejercicio === '' ? ' ' . esc($f['ejercicio']) : '' ?></td>
+                                        <td><?= esc($f['mes']) ?><?= count($todosLosEjercicios) > 1 && count($filtro_ejercicio) !== 1 ? ' ' . esc($f['ejercicio']) : '' ?></td>
                                         <td class="th-efector"><?= esc($f['efector']) ?></td>
                                         <!-- Cuanto más alto el % de atendidos, más intenso el turquesa -->
                                         <td class="num" style="background: rgba(58,175,191,<?= number_format(0.1 + $pa * 0.7, 2, '.', '') ?>);"><?= $pct($f['atendidos'], $f['total']) ?></td>
@@ -495,24 +434,43 @@
                         </div>
                     </div>
 
-                    <!-- ════ GRÁFICOS ════ -->
-                    <div class="th-stats-graficos">
-                        <!-- Dona: total otorgados por efector -->
-                        <div class="th-chart-box">
-                            <div class="th-chart-title">Total de turnos otorgados por efector</div>
-                            <div class="th-chart-canvas" style="height:380px;"><canvas id="chartEfector"></canvas></div>
+                    <!-- ════ GRÁFICOS: uno a la vez (public/js/panel-graficos.js) ════ -->
+                    <div class="pg-switch-wrap" data-pg-switch>
+                        <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                            <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="meses">
+                                <i class="fas fa-chart-bar"></i> Turnos por mes
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="pct">
+                                <i class="fas fa-percentage"></i> Composición %
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-pg-ver="dona">
+                                <i class="fas fa-chart-pie"></i> Por efector
+                            </button>
                         </div>
 
+                        <!-- Pastillas de filtro real por efector y por región: al hacer clic se recarga la página con el filtro
+                             (cambian las tablas, las tarjetas, los gráficos y el Excel) -->
+                        <div class="pg-pills" id="pastillasEfector" role="group" aria-label="Filtrar por efector"></div>
+                        <div class="pg-pills" id="pastillasRegion" role="group" aria-label="Filtrar por región"></div>
+
                         <!-- Barras agrupadas por mes -->
-                        <div class="th-chart-box">
+                        <div class="th-chart-box pg-vista is-active" data-pg-vista="meses">
                             <div class="th-chart-title">Turnos por mes</div>
-                            <div class="th-chart-canvas"><canvas id="chartMeses"></canvas></div>
+                            <div class="pg-pills" id="pastillasMeses" role="group" aria-label="Series del gráfico"></div>
+                            <div class="th-chart-canvas" style="height:380px;"><canvas id="chartMeses"></canvas></div>
                         </div>
 
                         <!-- Barras horizontales 100%: composición de cada mes -->
-                        <div class="th-chart-box">
+                        <div class="th-chart-box pg-vista" data-pg-vista="pct">
                             <div class="th-chart-title">Composición de los turnos otorgados por mes (%)</div>
+                            <div class="pg-pills" id="pastillasPct" role="group" aria-label="Series del gráfico"></div>
                             <div class="th-chart-canvas" id="contenedorPct"><canvas id="chartPct"></canvas></div>
+                        </div>
+
+                        <!-- Dona: total otorgados por efector -->
+                        <div class="th-chart-box pg-vista" data-pg-vista="dona">
+                            <div class="th-chart-title">Total de turnos otorgados por efector</div>
+                            <div class="th-chart-canvas pg-dona"><canvas id="chartEfector"></canvas></div>
                         </div>
                     </div>
                 </div>
@@ -587,37 +545,16 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // ── Paginador de tablas ("1 - 10 / 26" con flechas) ──
-    document.querySelectorAll('table[data-paginar]').forEach(function (tabla) {
-        var porPagina = parseInt(tabla.dataset.paginar, 10);
-        var filas = Array.prototype.slice.call(tabla.tBodies[0].rows);
-        if (filas.length <= porPagina) return;
-
-        var pagina = 0;
-        var nav = document.createElement('div');
-        nav.className = 'th-paginador';
-        nav.innerHTML = '<span></span><button type="button" title="Anterior">&lsaquo;</button><button type="button" title="Siguiente">&rsaquo;</button>';
-        tabla.parentNode.appendChild(nav);
-        var info = nav.querySelector('span');
-        var btnPrev = nav.querySelectorAll('button')[0];
-        var btnNext = nav.querySelectorAll('button')[1];
-
-        function mostrar() {
-            var desde = pagina * porPagina;
-            var hasta = Math.min(desde + porPagina, filas.length);
-            filas.forEach(function (tr, i) { tr.style.display = (i >= desde && i < hasta) ? '' : 'none'; });
-            info.textContent = (desde + 1) + ' - ' + hasta + ' / ' + filas.length;
-            btnPrev.disabled = pagina === 0;
-            btnNext.disabled = hasta >= filas.length;
-        }
-        btnPrev.addEventListener('click', function () { pagina--; mostrar(); });
-        btnNext.addEventListener('click', function () { pagina++; mostrar(); });
-        mostrar();
-    });
+    // La paginación de las tablas la hace public/js/panel-graficos.js (data-pg-paginar),
+    // compatible con el filtro de las pastillas
 
     // ── Datos desde PHP ──
     var porMes     = <?= json_encode($porMes) ?>;       // orden cronológico
     var porEfector = <?= json_encode($porEfector) ?>;   // de mayor a menor
+    // Filtros de varios valores: opciones completas (con su cantidad) y las elegidas
+    var opcionesEfector = <?= json_encode($opcionesEfector) ?>;
+    var opcionesRegion  = <?= json_encode($opcionesRegion) ?>;
+    var filtrosLista = { efector: <?= json_encode($filtro_efector) ?>, region: <?= json_encode($filtro_region) ?> };
 
     // Colores de la planilla de referencia
     var SERIES = [
@@ -648,8 +585,13 @@ document.addEventListener('DOMContentLoaded', function () {
             valoresEf.push(nombres.slice(MAX_PORCIONES).reduce(function (s, n) { return s + porEfector[n].total; }, 0));
         }
         var totalEf = valoresEf.reduce(function (a, b) { return a + b; }, 0);
+        var nombresEfector = opcionesEfector.map(function (o) { return o.texto; });
+        function colorEfector(nombre) {
+            var i = nombresEfector.indexOf(nombre);
+            return coloresTorta[(i < 0 ? 0 : i) % coloresTorta.length];
+        }
         var coloresEf = etiquetasEf.map(function (n, i) {
-            return i === MAX_PORCIONES ? dashboardColors.slate : coloresTorta[i % coloresTorta.length];
+            return i === MAX_PORCIONES ? dashboardColors.slate : colorEfector(n);
         });
         // Plugin: total en el centro de las donas
         var centerTextPlugin = {
@@ -714,11 +656,15 @@ document.addEventListener('DOMContentLoaded', function () {
                             }
                         }
                     },
-                    tooltip: { callbacks: { label: function (ctx) { return ctx.label + ': ' + formatoNumero(ctx.parsed) + ' (' + porcentaje(ctx.parsed, totalEf) + ')'; } } },
+                    // Porcentajes sobre los efectores visibles (los desmarcados en las pastillas no cuentan)
+                    tooltip: { callbacks: { label: function (ctx) { return ctx.label + ': ' + formatoNumero(ctx.parsed) + ' (' + porcentaje(ctx.parsed, totalVisible(ctx.chart)) + ')'; } } },
                     datalabels: {
                         color: function (ctx) { return colorTexto(ctx.dataset.backgroundColor[ctx.dataIndex]); },
                         font: { size: 11, weight: 'bold' },
-                        formatter: function (v) { return totalEf && v * 100 / totalEf >= 4 ? porcentaje(v, totalEf) : ''; }
+                        formatter: function (v, ctx) {
+                            var total = totalVisible(ctx.chart);
+                            return total && v * 100 / total >= 4 ? porcentaje(v, total) : '';
+                        }
                     }
                 }
             }
@@ -787,6 +733,30 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
         });
+
+        // Pastillas de filtro real por efector y por región (public/js/panel-graficos.js)
+        if (window.PanelGraficos) {
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasEfector', param: 'efector', seleccion: filtrosLista.efector, ocultarLeyenda: ['chartEfector'],
+                opciones: opcionesEfector.map(function (o) { return { valor: o.valor, texto: o.texto, color: colorEfector(o.texto), cantidad: o.cantidad }; })
+            });
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasRegion', param: 'region', seleccion: filtrosLista.region,
+                opciones: opcionesRegion.map(function (o, i) { return { valor: o.valor, color: chartPalette[(i + 3) % chartPalette.length], cantidad: o.cantidad }; })
+            });
+            // Las pastillas de las series (atendidos, ausentes, ...) solo muestran u ocultan columnas del gráfico:
+            // no son un filtro de registros, así que el Excel siempre trae todas las columnas
+            // Leyendas de las barras en formato pastilla (con el total de cada serie)
+            var totalesSerie = {
+                'TOTAL OTORGADOS': <?= (int) ($kpi['total'] ?? 0) ?>,
+                'TURNOS ATENDIDOS': <?= (int) ($kpi['atendidos'] ?? 0) ?>,
+                'AUSENTES': <?= (int) ($kpi['ausentes'] ?? 0) ?>,
+                'CANCELADOS': <?= (int) ($kpi['cancelados'] ?? 0) ?>,
+                'SIN CODIFICAR': <?= (int) ($kpi['sin_codificar'] ?? 0) ?>
+            };
+            PanelGraficos.conectarSeries({ pastillas: 'pastillasMeses', barras: 'chartMeses', cantidades: totalesSerie });
+            PanelGraficos.conectarSeries({ pastillas: 'pastillasPct', barras: 'chartPct' });
+        }
     }
 
     // ── Mostrar / ocultar estadísticas ──

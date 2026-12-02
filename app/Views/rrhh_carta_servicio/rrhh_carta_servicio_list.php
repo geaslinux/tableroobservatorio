@@ -35,41 +35,6 @@
     .rh-breadcrumb a:hover { color: var(--teal); }
     .rh-breadcrumb strong { color: var(--text-main); font-weight: 600; }
 
-    .rh-kpi-cards {
-        display: flex; gap: 14px; flex-wrap: wrap;
-        margin-bottom: 16px;
-    }
-    .rh-kpi-card {
-        background: var(--white);
-        border-radius: 12px;
-        border: 0.5px solid var(--border);
-        padding: 14px 18px 16px;
-        min-width: 150px;
-        text-align: center;
-        flex: 1 1 150px;
-    }
-    .rh-kpi-card-label {
-        display: inline-block;
-        font-size: 11px; font-weight: 700;
-        letter-spacing: 0.5px;
-        padding: 4px 16px;
-        border-radius: 14px;
-        margin-bottom: 10px;
-        background: var(--teal);
-        color: #fff;
-        white-space: nowrap;
-    }
-    .rh-kpi-card.is-navy .rh-kpi-card-label { background: var(--navy); }
-    .rh-kpi-card.is-danger .rh-kpi-card-label { background: var(--danger); }
-    .rh-kpi-card-value {
-        background: #ececec;
-        border-radius: 8px;
-        padding: 10px 0;
-        font-size: 22px; font-weight: 700;
-        color: var(--teal);
-    }
-    .rh-kpi-card.is-navy .rh-kpi-card-value { color: var(--navy); }
-    .rh-kpi-card.is-danger .rh-kpi-card-value { color: var(--danger); }
 
     .rh-panel {
         background: var(--white);
@@ -174,20 +139,11 @@
     </div>
 
     <!-- ── TARJETAS KPI ── -->
-    <div class="rh-kpi-cards">
-        <div class="rh-kpi-card">
-            <span class="rh-kpi-card-label">REGISTROS</span>
-            <div class="rh-kpi-card-value"><?= number_format($totalRegistros, 0, ',', '.') ?></div>
-        </div>
-        <div class="rh-kpi-card is-navy">
-            <span class="rh-kpi-card-label">HOSPITALES</span>
-            <div class="rh-kpi-card-value"><?= number_format($totalHospitales, 0, ',', '.') ?></div>
-        </div>
-        <div class="rh-kpi-card is-danger">
-            <span class="rh-kpi-card-label">PROFESIONALES</span>
-            <div class="rh-kpi-card-value"><?= number_format($totalProfesionales, 0, ',', '.') ?></div>
-        </div>
-    </div>
+    <?= view('partials/kpi_cards', ['tarjetas' => [
+        ['label' => 'Registros', 'valor' => $totalRegistros, 'icono' => 'fa-clipboard-list', 'color' => 'teal'],
+        ['label' => 'Hospitales', 'valor' => $totalHospitales, 'icono' => 'fa-hospital', 'color' => 'navy'],
+        ['label' => 'Profesionales', 'valor' => $totalProfesionales, 'icono' => 'fa-user-md', 'color' => 'red'],
+    ]]) ?>
 
     <!-- PANEL PRINCIPAL -->
     <div class="rh-panel">

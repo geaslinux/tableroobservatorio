@@ -214,7 +214,18 @@ class RendimientoHospitalarioUtiController extends BaseController
     public function export()
     {
         $model = model('RendimientoHospitalarioUtiModel')->conEfector();
-        $this->aplicarFiltros($model);
+        $filtros = $this->aplicarFiltros($model);
+
+        // Estándar ocupacional (pastillas del panel de Internación): solo los hospitales de los rangos elegidos.
+        // Se calcula con el % ocupacional de cada hospital con los mismos filtros.
+        $estandares = filtro_lista('estandar');
+        if ($estandares) {
+            $ids = InternacionVController::efectoresConEstandar(\Config\Database::connect(), 'rendimiento_hospitalario_uti', $estandares, [
+                'efector_id' => $filtros['filtro_efector'], 'ejercicio' => $filtros['filtro_ejercicio'],
+                'semestre'   => $filtros['filtro_semestre'], 'region'    => $filtros['filtro_region'],
+            ]);
+            $model->whereIn('rendimiento_hospitalario_uti.efector_id', $ids ?: [0]);
+        }
 
         $registros = $model->orderBy('efector.nombre', 'ASC')->findAll();
 

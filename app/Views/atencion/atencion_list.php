@@ -240,7 +240,8 @@
                 <i class="fas fa-arrow-left"></i> Volver
             </a>
             <a href="<?= base_url(route_to('atencion_export')); ?>?<?= http_build_query([
-                'ejercicio' => $filtro_ejercicio,
+                // Sin ejercicio elegido ("Todos") se envía vacío: el Excel no aplica el último ejercicio por defecto
+                'ejercicio' => $filtro_ejercicio ?: '',
                 'mes'       => $filtro_mes,
                 'estado'    => $filtro_estado,
             ]) ?>" class="bl-btn green">
@@ -255,23 +256,14 @@
                 <!-- EJERCICIO -->
                 <div class="at-filtro-group">
                     <span class="at-filtro-label">Ejercicio</span>
-                    <select name="ejercicio" class="at-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($ejercicios as $ej): ?>
-                            <option value="<?= $ej ?>" <?= $filtro_ejercicio == $ej ? 'selected' : '' ?>><?= $ej ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <!-- Selección múltiple: es el mismo filtro que las pastillas. Sin elegir nada se ve el último ejercicio -->
+                    <?= select_lista('ejercicio', array_map(static fn ($e) => ['valor' => $e], $ejercicios), $filtro_ejercicio, 'at-filtro-select', 'Todos', true) ?>
                 </div>
 
                 <!-- MES -->
                 <div class="at-filtro-group">
                     <span class="at-filtro-label">Mes</span>
-                    <select name="mes" class="at-filtro-select">
-                        <option value="">Todos</option>
-                        <?php foreach ($meses as $m): ?>
-                            <option value="<?= $m ?>" <?= $filtro_mes == $m ? 'selected' : '' ?>><?= $m ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('mes', array_map(static fn ($m) => ['valor' => $m], $meses), $filtro_mes, 'at-filtro-select') ?>
                 </div>
 
                 <!-- ESTADO — toggle -->
@@ -334,7 +326,15 @@
                         <div class="at-kpi-value"><?= number_format($totalGeneralCantidad, 0, ',', '.') ?></div>
                     </div>
                 </div>
+                <div class="at-kpi-card kpi-blue" title="Total de atenciones dividido la cantidad de meses con datos">
+                    <div class="at-kpi-icon"><i class="fas fa-calendar-day"></i></div>
+                    <div class="at-kpi-content">
+                        <div class="at-kpi-label">PROMEDIO MENSUAL</div>
+                        <div class="at-kpi-value"><?= $promedioMensual === null ? '—' : number_format($promedioMensual, 0, ',', '.') ?></div>
+                    </div>
+                </div>
             </div>
+
 
         <!-- ── PANEL ESTADÍSTICAS (abierto por defecto) ── -->
         <div class="at-panel at-stats-panel" id="statsPanel">
@@ -346,11 +346,13 @@
             </div>
             <div class="" id="statsBody">
 
-            <div class="at-stats-body">
+            <!-- pg-layout: tabla 40% / gráficos 60% (public/css/panel-graficos.css) -->
+            <div class="at-stats-body pg-layout">
                 <!-- Tabla detalle -->
                 <div class="at-stats-table-wrap">
                     <div class="at-chart-title" style="text-align:left;">Total por mes / ejercicio</div>
-                    <table class="at-stats-table">
+                    <!-- De a 12 filas: con un ejercicio se ven los 12 meses completos -->
+                    <table class="at-stats-table" id="tablaStats" data-pg-paginar="12">
                         <thead>
                             <tr><th>Mes</th><th>Ejercicio</th><th class="num">Total</th></tr>
                         </thead>
@@ -374,18 +376,32 @@
                     </table>
                 </div>
 
-                <!-- Gráficos apilados: barras arriba, dona abajo -->
-                <div class="at-stats-graficos">
+                <!-- Un gráfico a la vez: los botones cambian entre barras y dona (public/js/panel-graficos.js) -->
+                <div class="pg-switch-wrap" data-pg-switch>
+                    <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                        <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="barras">
+                            <i class="fas fa-chart-bar"></i> Comparativo mensual
+                        </button>
+                        <button type="button" role="tab" aria-selected="false" data-pg-ver="dona">
+                            <i class="fas fa-chart-pie"></i> Distribución
+                        </button>
+                    </div>
+
+                    <!-- Pastillas de filtro real: al hacer clic se recarga la página con el filtro
+                         (cambian la tabla, las tarjetas, los gráficos y el Excel) -->
+                    <div class="pg-pills" id="pastillasEjercicio" role="group" aria-label="Filtrar por ejercicio"></div>
+                    <div class="pg-pills" id="pastillasMes" role="group" aria-label="Filtrar por mes"></div>
+
                     <!-- Barras comparativas por mes -->
-                    <div class="at-chart-box" id="containerBarras">
+                    <div class="at-chart-box pg-vista is-active" id="containerBarras" data-pg-vista="barras">
                         <div class="at-chart-title">Comparativo mensual (últimos ejercicios)</div>
                         <div class="at-chart-canvas" style="height:400px;"><canvas id="chartBarras"></canvas></div>
                     </div>
 
                     <!-- Torta distribución por ejercicio -->
-                    <div class="at-chart-box" id="containerTorta">
+                    <div class="at-chart-box pg-vista" id="containerTorta" data-pg-vista="dona">
                         <div class="at-chart-title">Distribución por ejercicio</div>
-                        <div class="at-chart-canvas"><canvas id="chartTorta"></canvas></div>
+                        <div class="at-chart-canvas pg-dona"><canvas id="chartTorta"></canvas></div>
                     </div>
                 </div>
             </div>
@@ -458,8 +474,12 @@ document.addEventListener('DOMContentLoaded', function () {
     var ejerciciosRecientes = <?= json_encode($statsEjercicios ?? []) ?>;
     var datosTorta          = <?= json_encode($statsTorta ?? []) ?>;
     var todosLosEjercicios  = <?= json_encode($todosLosEjercicios ?? []) ?>;
-    var filtroEjercicio     = <?= json_encode($filtro_ejercicio ?? null) ?>;
-    var filtroMes           = <?= json_encode($filtro_mes ?? '') ?>;
+    // Con un solo ejercicio (o mes) elegido los gráficos se colorean por mes
+    var filtroEjercicio     = <?= json_encode(count($filtro_ejercicio) === 1 ? $filtro_ejercicio[0] : '') ?>;
+    var filtroMes           = <?= json_encode(count($filtro_mes) === 1 ? $filtro_mes[0] : '') ?>;
+    var opcionesEjercicio   = <?= json_encode($opcionesEjercicio) ?>;
+    var opcionesMes         = <?= json_encode($opcionesMes) ?>;
+    var filtrosLista        = { ejercicio: <?= json_encode($filtro_ejercicio) ?>, mes: <?= json_encode($filtro_mes) ?> };
     
     // 4. LÓGICA DE DIBUJADO DE GRÁFICOS
     var statsPanel   = document.getElementById('statsPanel');
@@ -470,30 +490,11 @@ document.addEventListener('DOMContentLoaded', function () {
     var statsVisible = true;
     var chartsInicializados = false;
 
-    // 2. Paleta de 24 colores únicos
-    var paleta = [
-        '#ce93d8', '#7fd8be', '#85c1e9', '#f8c471', '#d2b4de', '#f1948a',
-        '#82e0aa', '#f9e79f', '#ffb7b2', '#76d7c4', '#edbb99', '#7dcea0',
-        '#bb8fce', '#7fb3d5', '#f8c471', '#b5ead7', '#a3e4d7', '#e6b0aa',
-        '#c7ceea', '#e2f0cb', '#ef9a9a', '#ffdac1', '#90caf9', '#a5d6a7'
-    ];
     // Paleta común de los gráficos (public/js/dashboard-colors.js)
     var paleta = chartPalette;
 
     // Colores por mes: tonos de azul (misma gama que ejercicio), alternando oscuro/claro
     var colorMesMap = {
-    'ENERO':      '#0B2E59',
-    'FEBRERO':    '#8FD3F4',
-    'MARZO':      '#1A5FA8',
-    'ABRIL':      '#C6E9FA',
-    'MAYO':       '#123F73',
-    'JUNIO':      '#4FB3E6',
-    'JULIO':      '#2F80C8',
-    'AGOSTO':     '#A9DDF5',
-    'SEPTIEMBRE': '#1E4E8C',
-    'OCTUBRE':    '#6EC6EA',
-    'NOVIEMBRE':  '#0F5E9C',
-    'DICIEMBRE':  '#7FBEE8'
     'ENERO':      colorPaleta(0),
     'FEBRERO':    colorPaleta(1),
     'MARZO':      colorPaleta(2),
@@ -509,7 +510,6 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
 function colorParaMes(mes) {
-        return colorMesMap[String(mes).toUpperCase()] || '#95a5a6';
         return colorMesMap[String(mes).toUpperCase()] || dashboardColors.slate;
     }
 
@@ -520,12 +520,6 @@ function colorParaMes(mes) {
         .filter(function (ej, index, array) { return array.indexOf(ej) === index; })
         .sort(function (a, b) { return a - b; });
 
-    // 4. Crear mapa fijo permanente (Año -> Color dinámico)
-    // Colores por ejercicio: 10 tonos de azul (el más viejo primero)
-    var paletaEjercicios = [
-        '#4FB3E6', '#1A5FA8', '#0B2E59', '#8FD3F4', '#2F80C8',
-        '#123F73', '#6EC6EA', '#1E4E8C', '#A9DDF5', '#0F5E9C'
-    ];
     // Colores por año de la paleta común, el más viejo primero (public/js/dashboard-colors.js)
     var paletaEjercicios = chartPalette;
 
@@ -536,7 +530,6 @@ function colorParaMes(mes) {
 
     function colorParaEjercicio(ejercicio) {
         var clave = String(parseInt(ejercicio, 10));
-        return ejercicioColorMap[clave] || '#95a5a6';
         return ejercicioColorMap[clave] || dashboardColors.slate;
     }
 
@@ -594,7 +587,6 @@ function colorParaMes(mes) {
                     return {
                         label: dataset.label,
                         borderColor: colorDelAno,
-                        backgroundColor: colorMesMap[String(filtroMes).toUpperCase()] || '#95a5a6',
                         backgroundColor: colorMesMap[String(filtroMes).toUpperCase()] || dashboardColors.slate,
                         maxBarThickness: 90,
                         data: dataset.data
@@ -796,14 +788,8 @@ function colorParaMes(mes) {
 
                             // 2. CÁLCULO DINÁMICO Y FORMATO SEGURO:
                             formatter: function(value, context) {
-                                // Obtiene los datos del dataset actual de forma segura
-                                var dataset = context.chart.data.datasets[context.datasetIndex].data;
-                                
-                                // Suma el total dinámicamente en tiempo real
-                                var totalSum = dataset.reduce(function(acc, curr) {
-                                    var num = Number(curr);
-                                    return acc + (isNaN(num) ? 0 : num);
-                                }, 0);
+                                // Total de las secciones visibles (las desmarcadas en las pastillas no cuentan)
+                                var totalSum = totalVisible(context.chart);
 
                                 // Si la suma total es 0, no dibuja nada
                                 if (totalSum === 0) return null;
@@ -825,6 +811,19 @@ function colorParaMes(mes) {
                 }
             }
         });
+
+        // Pastillas de filtro real (public/js/panel-graficos.js): ejercicio y mes
+        if (window.PanelGraficos) {
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasEjercicio', param: 'ejercicio', seleccion: filtrosLista.ejercicio, vacio: true,
+                ocultarLeyenda: ['chartBarras', 'chartTorta'],
+                opciones: opcionesEjercicio.map(function (o) { return { valor: o.valor, color: colorParaEjercicio(o.valor), cantidad: o.cantidad }; })
+            });
+            PanelGraficos.pastillasFiltro({
+                pastillas: 'pastillasMes', param: 'mes', seleccion: filtrosLista.mes,
+                opciones: opcionesMes.map(function (o) { return { valor: o.valor, color: colorParaMes(o.valor), cantidad: o.cantidad }; })
+            });
+        }
     }
 
     // 5. TOGGLE PANEL ESTADÍSTICAS

@@ -35,7 +35,8 @@ abstract class BaseController extends Controller
      *
      * @var list<string>
      */
-    protected $helpers = ['auth'];
+    // filtros: filtros de varios valores (pastillas y desplegables múltiples); panel: piezas de vista de los paneles
+    protected $helpers = ['auth', 'filtros', 'panel'];
 
     /**
      * Be sure to declare properties for any property fetch you initialized.

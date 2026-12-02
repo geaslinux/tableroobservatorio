@@ -14,26 +14,6 @@
     .cc-breadcrumb a:hover { color: var(--teal); }
     .cc-breadcrumb strong { color: var(--text-main); font-weight: 600; }
 
-    .cc-kpi-cards {
-        display: flex; gap: 16px; flex-wrap: wrap;
-        margin-bottom: 16px;
-        justify-content: center;
-    }
-    .cc-kpi-card {
-        background: #ffffff;
-        border-radius: 15px;
-        padding: 13px;
-        border: 1px solid #d0d7e0;
-        flex: 0 1 300px;
-        max-width: 350px;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.02);
-        display: flex;
-        flex-direction: row;
-        align-items: center;
-        gap: 13px;
-        height: 90px;
-        box-sizing: border-box;
-    }
     .cc-kpi-content {
         display: flex;
         flex-direction: column;
@@ -239,24 +219,12 @@
             </form>
 
             <!-- ── TARJETAS KPI ── -->
-            <div class="cc-kpi-cards">
-                <div class="cc-kpi-card">
-                    <span class="cc-kpi-card-label">TOTAL UTI</span>
-                    <div class="cc-kpi-card-value"><?= number_format($totalUti, 0, ',', '.') ?></div>
-                </div>
-                <div class="cc-kpi-card">
-                    <span class="cc-kpi-card-label">TOTAL UTIN</span>
-                    <div class="cc-kpi-card-value"><?= number_format($totalUtin, 0, ',', '.') ?></div>
-                </div>
-                <div class="cc-kpi-card">
-                    <span class="cc-kpi-card-label">TOTAL BÁSICAS</span>
-                    <div class="cc-kpi-card-value"><?= number_format($totalBasicas, 0, ',', '.') ?></div>
-                </div>
-                <div class="cc-kpi-card is-navy">
-                    <span class="cc-kpi-card-label">CAMAS DISPONIBLES</span>
-                    <div class="cc-kpi-card-value"><?= number_format($totalCamasDisponibles, 0, ',', '.') ?></div>
-                </div>
-            </div>
+    <?= view('partials/kpi_cards', ['tarjetas' => [
+        ['label' => 'Total UTI', 'valor' => $totalUti, 'icono' => 'fa-procedures', 'color' => 'teal'],
+        ['label' => 'Total UTIN', 'valor' => $totalUtin, 'icono' => 'fa-baby', 'color' => 'blue'],
+        ['label' => 'Total básicas', 'valor' => $totalBasicas, 'icono' => 'fa-bed', 'color' => 'purple'],
+        ['label' => 'Camas disponibles', 'valor' => $totalCamasDisponibles, 'icono' => 'fa-check-circle', 'color' => 'navy'],
+    ]]) ?>
 
         <!-- Tabla detalle -->
          <div class="cc-table-wrap">

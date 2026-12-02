@@ -200,8 +200,79 @@
     .ml-tab-pane { display: none; }
     .ml-tab-pane.is-active { display: block; }
 
+    /* Paginador de tablas largas (tablas con data-paginar) */
+    .ml-paginador {
+        display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+        padding: 10px 4px 0; font-size: 12.5px; font-weight: 600; color: var(--text-main);
+    }
+    .ml-paginador span { margin-right: 4px; }
+    .ml-paginador button {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 34px; height: 32px; padding: 0;
+        border: none; border-radius: 8px; background: #1a2b45; color: #fff;
+        font-size: 12px; cursor: pointer; box-shadow: 0 2px 5px rgba(26,43,69,0.25);
+        transition: background 0.15s, transform 0.1s;
+    }
+    .ml-paginador button:hover:not(:disabled) { background: #2c4468; }
+    .ml-paginador button:active:not(:disabled) { transform: scale(0.94); }
+    .ml-paginador button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(26,43,69,0.25); }
+    .ml-paginador button:disabled { background: #e2e7ee; color: #9aa6b5; box-shadow: none; cursor: default; }
+
+    /* Tabla a la izquierda (40%) y un gráfico a la vez a la derecha (60%) */
+    .ml-stats-body.ml-stats-apilado { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
+
+    /* Selector de gráfico (un gráfico visible a la vez) */
+    .ml-chart-switch-wrap { min-width: 0; }
+    .ml-chart-switch {
+        display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+        margin: 0 auto 16px; padding: 5px; width: fit-content; max-width: 100%;
+        background: #f4f6f9; border: 0.5px solid var(--border); border-radius: 10px;
+    }
+    .ml-chart-switch button {
+        display: inline-flex; align-items: center; gap: 7px;
+        padding: 8px 14px; border: none; border-radius: 8px;
+        background: transparent; color: var(--text-muted);
+        font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase;
+        cursor: pointer; transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    }
+    .ml-chart-switch button:hover { background: #e9edf2; color: var(--text-main); }
+    .ml-chart-switch button.is-active { background: #1a2b45; color: #fff; box-shadow: 0 2px 6px rgba(26,43,69,0.2); }
+    .ml-chart-switch button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(26,43,69,0.25); }
+    /* Con el prefijo del contenedor para ganarle a ".ml-chart-box { display: flex }" */
+    .ml-chart-switch-wrap .ml-chart-vista { display: none; }
+    .ml-chart-switch-wrap .ml-chart-vista.is-active { display: flex; }
+    /* Dona sin leyenda (la reemplazan las pastillas): más grande y con el título más separado */
+    .ml-chart-switch-wrap .ml-chart-canvas.ml-dona { height: 470px; }
+    .ml-chart-switch-wrap .ml-chart-vista[data-vista="dona"] .ml-chart-title { margin: 6px 0 22px; }
+
+    /* Pastillas de filtro (tabla + gráficos) */
+    .ml-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 14px; }
+    .ml-pills:empty { display: none; }
+    .ml-pill {
+        --pill-color: #708090;
+        display: inline-flex; align-items: center; gap: 7px;
+        padding: 6px 14px 6px 10px; border-radius: 999px;
+        border: 1.5px solid var(--pill-color);
+        background: color-mix(in srgb, var(--pill-color) 16%, #fff);
+        color: #1d2b3c; font-family: inherit; font-size: 12px; font-weight: 700; line-height: 1.2;
+        cursor: pointer; transition: background 0.15s, opacity 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    .ml-pill::before {
+        content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--pill-color); flex-shrink: 0;
+    }
+    .ml-pill .ml-pill-cant { font-weight: 600; color: #5a6578; }
+    .ml-pill:hover { background: color-mix(in srgb, var(--pill-color) 28%, #fff); }
+    .ml-pill:active { transform: scale(0.96); }
+    .ml-pill:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--pill-color) 35%, transparent); }
+    /* Desmarcada: gris y tachada (como la leyenda de Chart.js) */
+    .ml-pill[aria-pressed="false"] {
+        background: #f4f6f9; border-color: #d0d7e0; color: #9aa6b5; text-decoration: line-through;
+    }
+    .ml-pill[aria-pressed="false"]::before { background: #c4ccd6; }
+    .ml-pill[aria-pressed="false"] .ml-pill-cant { color: #9aa6b5; }
+
     @media (max-width: 992px) {
-        .ml-stats-body { grid-template-columns: 1fr; }
+        .ml-stats-body, .ml-stats-body.ml-stats-apilado { grid-template-columns: 1fr; }
     }
     @media (max-width: 600px) {
         .ml-panel-body { padding: 14px 12px; }
@@ -210,6 +281,7 @@
         .ml-filtro-select { width: 100%; }
         .ml-kpi-card { flex: 1 1 100%; max-width: none; }
         .ml-chart-canvas { height: 280px; }
+        .ml-chart-switch-wrap .ml-chart-canvas.ml-dona { height: 320px; }
         .ml-tab { flex: 1 1 45%; font-size: 11.5px; padding: 10px 8px; }
     }
 </style>
@@ -219,13 +291,16 @@
     $dec = function ($n, $d = 1) { return number_format((float) $n, $d, ',', '.'); };
 
     // Link de Excel de cada pestaña, con los filtros que acepta su módulo
+    // (los filtros de lista de las pastillas viajan como arreglo: region[]=VALLE&region[]=PUNA)
     $linkExcel = function ($ruta, array $params) {
-        $q = http_build_query(array_filter($params, 'strlen'));
+        $params = array_filter($params, static fn ($v) => is_array($v) ? $v !== [] : strlen((string) $v) > 0);
+        $q = http_build_query($params);
         return base_url(route_to($ruta)) . ($q !== '' ? '?' . $q : '');
     };
+    $base  = ['efector_id' => $filtro_efector, 'ejercicio' => $filtro_ejercicio, 'region' => $filtro_region];
     $excel = [
-        'prod' => $linkExcel('produccion_quirofano_export', ['efector_id' => $filtro_efector, 'ejercicio' => $filtro_ejercicio, 'region' => $filtro_region]),
-        'hosp' => $linkExcel('quirofano_export', ['efector_id' => $filtro_efector, 'ejercicio' => $filtro_ejercicio]),
+        'prod' => $linkExcel('produccion_quirofano_export', $base),
+        'hosp' => $linkExcel('quirofano_export', $base + ['complejidad' => $filtro_complejidad, 'tipo_cirugia' => $filtro_tipo_cirugia]),
     ];
 
     $tabs = [
@@ -243,7 +318,8 @@
                 </div>';
     };
 
-    $alto = function ($cantidad) { return max(330, $cantidad * 26 + 40); };
+    // Alto de los gráficos de barras: 40px por hospital (los nombres van en dos líneas)
+    $alto = function ($cantidad) { return max(330, $cantidad * 40 + 50); };
 ?>
 
 <!-- BREADCRUMB -->
@@ -293,12 +369,7 @@
                 <!-- REGIÓN -->
                 <div class="ml-filtro-group">
                     <span class="ml-filtro-label">Región</span>
-                    <select name="region" class="ml-filtro-select">
-                        <option value="">Todas</option>
-                        <?php foreach ($regiones as $r): ?>
-                            <option value="<?= esc($r) ?>" <?= $filtro_region == $r ? 'selected' : '' ?>><?= esc($r) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= select_lista('region', array_map(static fn ($r) => ['valor' => $r], $regiones), $filtro_region, 'ml-filtro-select', 'Todas') ?>
                 </div>
                 <!-- EJERCICIO -->
                 <div class="ml-filtro-group">
@@ -309,6 +380,15 @@
                             <option value="<?= esc($ej) ?>" <?= $filtro_ejercicio == $ej ? 'selected' : '' ?>><?= esc($ej) ?></option>
                         <?php endforeach; ?>
                     </select>
+                </div>
+                <!-- TIPO DE CIRUGÍA y COMPLEJIDAD (solo Producción hospitalaria): los mismos filtros que las pastillas -->
+                <div class="ml-filtro-group" data-filtro-tabs="hosp">
+                    <span class="ml-filtro-label">Tipo de cirugía</span>
+                    <?= select_lista('tipo_cirugia', $opcionesTipoCirugia, $filtro_tipo_cirugia) ?>
+                </div>
+                <div class="ml-filtro-group" data-filtro-tabs="hosp">
+                    <span class="ml-filtro-label">Complejidad</span>
+                    <?= select_lista('complejidad', $opcionesComplejidad, $filtro_complejidad, 'ml-filtro-select', 'Todas') ?>
                 </div>
                 <!-- ACCIONES -->
                 <div class="ml-filtro-group">
@@ -368,12 +448,13 @@
                 </div>
             </div>
 
+
             <div class="ml-panel ml-stats-panel" data-stats-panel>
                 <?= $headerStats('ESTADÍSTICAS DE PRODUCCIÓN QUIRÓFANO') ?>
-                <div class="ml-stats-body">
+                <div class="ml-stats-body ml-stats-apilado">
                     <div class="ml-stats-table-wrap">
                         <div class="ml-chart-title" style="text-align:left;">Producción por hospital / ejercicio</div>
-                        <table class="ml-stats-table">
+                        <table class="ml-stats-table" data-paginar="10" data-tabla-prod>
                             <thead>
                                 <tr><th>Hospital</th><th>Región</th><th class="num">Ejercicio</th><th class="num">Producción</th></tr>
                             </thead>
@@ -381,8 +462,8 @@
                                 <?php if (empty($prodFilas)): ?>
                                     <tr><td colspan="4" class="ml-stats-vacio">Sin producción de quirófano para los filtros elegidos</td></tr>
                                 <?php endif; ?>
-                                <?php foreach ($prodFilas as $f): ?>
-                                <tr>
+                                <?php foreach (array_values($prodFilas) as $i => $f): ?>
+                                <tr data-fila="<?= $i ?>">
                                     <td><?= esc($f['hospital']) ?></td>
                                     <td><?= esc($f['region']) ?></td>
                                     <td class="num"><?= esc($f['ejercicio']) ?></td>
@@ -392,20 +473,35 @@
                             </tbody>
                             <?php if (!empty($prodFilas)): ?>
                             <tfoot>
-                                <tr><td colspan="3">Total</td><td class="num"><?= $fmt($prodKpi['produccion']) ?></td></tr>
+                                <tr><td colspan="3">Total</td><td class="num" data-total="produccion"><?= $fmt($prodKpi['produccion']) ?></td></tr>
                             </tfoot>
                             <?php endif; ?>
                         </table>
                     </div>
 
-                    <div class="ml-chart-box">
-                        <div class="ml-chart-title">Producción por hospital</div>
-                        <div class="ml-chart-canvas" style="height:<?= $alto(count($prodPorHospital)) ?>px;"><canvas id="chartProdHospital"></canvas></div>
-                    </div>
+                    <!-- Un gráfico a la vez: los botones cambian entre barras y dona -->
+                    <div class="ml-chart-switch-wrap" data-chart-switch>
+                        <div class="ml-chart-switch" role="tablist" aria-label="Elegir gráfico">
+                            <button type="button" class="is-active" role="tab" aria-selected="true" data-ver="barras">
+                                <i class="fas fa-chart-bar"></i> Producción por hospital
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-ver="dona">
+                                <i class="fas fa-chart-pie"></i> Distribución por región
+                            </button>
+                        </div>
 
-                    <div class="ml-chart-box">
-                        <div class="ml-chart-title">Distribución por región</div>
-                        <div class="ml-chart-canvas"><canvas id="chartProdRegion"></canvas></div>
+                        <!-- Filtro por región (pastillas): afecta la tabla, las barras y la dona -->
+                        <div class="ml-pills" data-pills-prod role="group" aria-label="Filtrar por región"></div>
+
+                        <div class="ml-chart-box ml-chart-vista is-active" data-vista="barras">
+                            <div class="ml-chart-title">Producción por hospital</div>
+                            <div class="ml-chart-canvas" style="height:<?= $alto(count($prodPorHospital)) ?>px;"><canvas id="chartProdHospital"></canvas></div>
+                        </div>
+
+                        <div class="ml-chart-box ml-chart-vista" data-vista="dona">
+                            <div class="ml-chart-title">Distribución por región</div>
+                            <div class="ml-chart-canvas ml-dona"><canvas id="chartProdRegion"></canvas></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -446,10 +542,11 @@
 
             <div class="ml-panel ml-stats-panel" data-stats-panel>
                 <?= $headerStats('ESTADÍSTICAS DE PRODUCCIÓN HOSPITALARIA') ?>
-                <div class="ml-stats-body">
+                <div class="ml-stats-body ml-stats-apilado">
                     <div class="ml-stats-table-wrap">
                         <div class="ml-chart-title" style="text-align:left;">Cirugías por hospital</div>
-                        <table class="ml-stats-table">
+                        <!-- data-col: celdas que se recalculan con las pastillas de complejidad -->
+                        <table class="ml-stats-table" data-paginar="10" data-tabla-hosp>
                             <thead>
                                 <tr><th>Hospital</th><th class="num">Quirof.</th><th class="num">Urgencia</th><th class="num">Program.</th><th class="num">Total</th><th class="num">% Prov.</th></tr>
                             </thead>
@@ -457,8 +554,8 @@
                                 <?php if (empty($hospFilas)): ?>
                                     <tr><td colspan="6" class="ml-stats-vacio">Sin cirugías registradas para los filtros elegidos</td></tr>
                                 <?php endif; ?>
-                                <?php foreach ($hospFilas as $f): ?>
-                                <tr>
+                                <?php foreach (array_values($hospFilas) as $i => $f): ?>
+                                <tr data-fila="<?= $i ?>">
                                     <td>
                                         <?= esc($f['hospital']) ?>
                                         <?php if (!empty($f['observacion'])): ?>
@@ -467,9 +564,9 @@
                                     </td>
                                     <td class="num"><?= $fmt($f['quirofanos']) ?></td>
                                     <td class="num"><?= $fmt($f['urgencia']) ?></td>
-                                    <td class="num"><?= $fmt($f['programadas']) ?></td>
-                                    <td class="num"><strong><?= $fmt($f['total']) ?></strong></td>
-                                    <td class="num"><?= $dec($f['porcentaje']) ?>%</td>
+                                    <td class="num" data-col="programadas"><?= $fmt($f['programadas']) ?></td>
+                                    <td class="num"><strong data-col="total"><?= $fmt($f['total']) ?></strong></td>
+                                    <td class="num" data-col="porcentaje"><?= $dec($f['porcentaje']) ?>%</td>
                                 </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -479,8 +576,8 @@
                                     <td>Total</td>
                                     <td class="num"><?= $fmt($hospKpi['quirofanos']) ?></td>
                                     <td class="num"><?= $fmt($hospKpi['urgencia']) ?></td>
-                                    <td class="num"><?= $fmt($hospKpi['programadas']) ?></td>
-                                    <td class="num"><?= $fmt($hospKpi['total']) ?></td>
+                                    <td class="num" data-col="programadas"><?= $fmt($hospKpi['programadas']) ?></td>
+                                    <td class="num" data-col="total"><?= $fmt($hospKpi['total']) ?></td>
                                     <td class="num">100%</td>
                                 </tr>
                             </tfoot>
@@ -488,14 +585,30 @@
                         </table>
                     </div>
 
-                    <div class="ml-chart-box">
-                        <div class="ml-chart-title">Urgencia / programadas por hospital</div>
-                        <div class="ml-chart-canvas" style="height:<?= $alto(count($hospFilas)) ?>px;"><canvas id="chartHospCirugias"></canvas></div>
-                    </div>
+                    <!-- Un gráfico a la vez: los botones cambian entre barras y dona -->
+                    <div class="ml-chart-switch-wrap" data-chart-switch>
+                        <div class="ml-chart-switch" role="tablist" aria-label="Elegir gráfico">
+                            <button type="button" class="is-active" role="tab" aria-selected="true" data-ver="barras">
+                                <i class="fas fa-chart-bar"></i> Urgencia / programadas
+                            </button>
+                            <button type="button" role="tab" aria-selected="false" data-ver="dona">
+                                <i class="fas fa-chart-pie"></i> Cirugías por complejidad
+                            </button>
+                        </div>
 
-                    <div class="ml-chart-box">
-                        <div class="ml-chart-title">Cirugías por complejidad</div>
-                        <div class="ml-chart-canvas"><canvas id="chartHospComplejidad"></canvas></div>
+                        <!-- Filtro por complejidad de las programadas (pastillas): afecta la tabla, las barras y la dona -->
+                        <div class="ml-pills" data-pills-hosp role="group" aria-label="Filtrar por complejidad"></div>
+
+                        <div class="ml-chart-box ml-chart-vista is-active" data-vista="barras">
+                            <div class="ml-chart-title">Urgencia / programadas por hospital</div>
+                        <div class="pg-pills" data-pills-tipo-cirugia role="group" aria-label="Filtrar por tipo de cirugía"></div>
+                            <div class="ml-chart-canvas" style="height:<?= $alto(count($hospFilas)) ?>px;"><canvas id="chartHospCirugias"></canvas></div>
+                        </div>
+
+                        <div class="ml-chart-box ml-chart-vista" data-vista="dona">
+                            <div class="ml-chart-title">Cirugías programadas por complejidad</div>
+                            <div class="ml-chart-canvas ml-dona"><canvas id="chartHospComplejidad"></canvas></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -516,8 +629,28 @@
 
     var prodPorHospital = <?= json_encode($prodPorHospital) ?>;
     var prodPorRegion   = <?= json_encode($prodPorRegion) ?>;
+    var prodFilas       = <?= json_encode(array_values($prodFilas)) ?>;
     var hospKpi         = <?= json_encode($hospKpi) ?>;
-    var hospFilas       = <?= json_encode($hospFilas) ?>;
+    var hospFilas       = <?= json_encode(array_values($hospFilas)) ?>;
+
+    // Filtros de varios valores: opciones completas (con su cantidad) y las elegidas
+    var opcionesRegion      = <?= json_encode($opcionesRegion) ?>;
+    var opcionesComplejidad = <?= json_encode($opcionesComplejidad) ?>;
+    var opcionesTipoCirugia = <?= json_encode($opcionesTipoCirugia) ?>;
+    var filtrosLista = {
+        region:       <?= json_encode($filtro_region) ?>,
+        complejidad:  <?= json_encode($filtro_complejidad) ?>,
+        tipo_cirugia: <?= json_encode($filtro_tipo_cirugia) ?>
+    };
+    // Pastillas de filtro real (public/js/panel-graficos.js): al hacer clic se recarga la página con el filtro,
+    // así cambian juntos la tabla, las tarjetas, los gráficos y el Excel
+    function pastillasReal(contenedor, param, opciones, colorDe, graficos) {
+        if (!window.PanelGraficos) return;
+        PanelGraficos.pastillasFiltro({
+            pastillas: contenedor, param: param, seleccion: filtrosLista[param], ocultarLeyenda: graficos,
+            opciones: opciones.map(function (o) { return { valor: o.valor, color: colorDe(o.valor), cantidad: Number(o.cantidad) || 0 }; })
+        });
+    }
 
     // Paleta común de los gráficos (public/js/dashboard-colors.js)
     var paleta = chartPalette;
@@ -590,10 +723,10 @@
     };
 
     function crearDona(canvasId, etiquetas, valores, colores, mensajeSinDatos) {
-        if (sinDatos(valores)) { mostrarSinDatos(canvasId, mensajeSinDatos); return; }
+        if (sinDatos(valores)) { mostrarSinDatos(canvasId, mensajeSinDatos); return null; }
         var seccionesConDatos = valores.filter(function (v) { return Number(v) > 0; }).length;
 
-        new Chart(document.getElementById(canvasId), {
+        return new Chart(document.getElementById(canvasId), {
             type: 'doughnut',
             data: {
                 labels: etiquetas,
@@ -641,9 +774,9 @@
     function crearBarrasH(canvasId, etiquetas, datasets, mensajeSinDatos) {
         var todos = [];
         datasets.forEach(function (d) { todos = todos.concat(d.data); });
-        if (sinDatos(todos)) { mostrarSinDatos(canvasId, mensajeSinDatos); return; }
+        if (sinDatos(todos)) { mostrarSinDatos(canvasId, mensajeSinDatos); return null; }
         var apiladas = datasets.length > 1;
-        new Chart(document.getElementById(canvasId), {
+        return new Chart(document.getElementById(canvasId), {
             type: 'bar',
             data: {
                 labels: etiquetas,
@@ -675,38 +808,130 @@
                     }
                 },
                 scales: {
-                    x: { stacked: apiladas, beginAtZero: true, grace: apiladas ? 0 : '15%', ticks: { callback: function (v) { return formatoNumero(v); } } },
-                    y: { stacked: apiladas, ticks: { autoSkip: false, font: { size: 10 } } }
+                    x: { stacked: apiladas, beginAtZero: true, grace: apiladas ? 0 : '15%', ticks: { precision: 0, callback: function (v) { return formatoNumero(v); } } },   // precision 0: sin marcas en 0,5 que se redondean y se repiten
+                    y: { stacked: apiladas, ticks: { autoSkip: false, font: { size: 11 }, padding: 6 } }
                 },
                 layout: { padding: { right: 20 } }
             }
         });
     }
 
+    // ── Selector de gráfico: muestra uno a la vez (barras o dona) ──
+    document.querySelectorAll('[data-chart-switch]').forEach(function (cont) {
+        var botones = cont.querySelectorAll('.ml-chart-switch button');
+        var vistas  = cont.querySelectorAll('.ml-chart-vista');
+        botones.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var ver = btn.dataset.ver;
+                botones.forEach(function (b) {
+                    var activo = b === btn;
+                    b.classList.toggle('is-active', activo);
+                    b.setAttribute('aria-selected', activo ? 'true' : 'false');
+                });
+                vistas.forEach(function (v) {
+                    var activa = v.dataset.vista === ver;
+                    v.classList.toggle('is-active', activa);
+                    // Si el gráfico se creó estando oculto, al mostrarlo se recalcula su tamaño
+                    var canvas = v.querySelector('canvas');
+                    var chart = activa && canvas && window.Chart ? Chart.getChart(canvas) : null;
+                    if (chart) chart.resize();
+                });
+            });
+        });
+    });
+
+    // ── Paginador de tablas largas: solo si tienen más filas que data-paginar ("1 - 10 / 25" con flechas) ──
+    // Respeta los filtros de las pastillas: las filas con data-filtrada="1" no se cuentan ni se muestran.
+    // Los filtros llaman a tabla.repaginar() después de marcar las filas.
+    document.querySelectorAll('table[data-paginar]').forEach(function (tabla) {
+        var porPagina = parseInt(tabla.dataset.paginar, 10);
+        var todas = Array.prototype.slice.call(tabla.tBodies[0].rows);
+
+        var pagina = 0;
+        var nav = document.createElement('div');
+        nav.className = 'ml-paginador';
+        nav.innerHTML = '<span></span>'
+            + '<button type="button" title="Anterior" aria-label="Página anterior"><i class="fas fa-chevron-left"></i></button>'
+            + '<button type="button" title="Siguiente" aria-label="Página siguiente"><i class="fas fa-chevron-right"></i></button>';
+        tabla.parentNode.appendChild(nav);
+        var info    = nav.querySelector('span');
+        var btnPrev = nav.querySelectorAll('button')[0];
+        var btnNext = nav.querySelectorAll('button')[1];
+
+        function mostrar() {
+            var filas = todas.filter(function (tr) { return tr.dataset.filtrada !== '1'; });
+            todas.forEach(function (tr) { if (tr.dataset.filtrada === '1') tr.style.display = 'none'; });
+
+            // Con pocas filas no hace falta paginar
+            if (filas.length <= porPagina) {
+                filas.forEach(function (tr) { tr.style.display = ''; });
+                nav.style.display = 'none';
+                return;
+            }
+            nav.style.display = '';
+            var paginas = Math.ceil(filas.length / porPagina);
+            if (pagina > paginas - 1) pagina = paginas - 1;
+
+            var desde = pagina * porPagina;
+            var hasta = Math.min(desde + porPagina, filas.length);
+            filas.forEach(function (tr, i) { tr.style.display = (i >= desde && i < hasta) ? '' : 'none'; });
+            info.textContent = (desde + 1) + ' - ' + hasta + ' / ' + filas.length;
+            btnPrev.disabled = pagina === 0;
+            btnNext.disabled = hasta >= filas.length;
+        }
+        btnPrev.addEventListener('click', function () { pagina--; mostrar(); });
+        btnNext.addEventListener('click', function () { pagina++; mostrar(); });
+        // Al cambiar un filtro se vuelve a la primera página
+        tabla.repaginar = function () { pagina = 0; mostrar(); };
+        mostrar();
+    });
+
+    // ── Utilidades de los filtros ──
+    // Parte un texto largo en dos líneas por la palabra más cercana a la mitad
+    // (Chart.js dibuja en varias líneas las etiquetas que son un array)
+    function enDosLineas(texto) {
+        texto = String(texto || '');
+        if (texto.length <= 22) return texto;
+        var mitad = texto.length / 2, corte = -1;
+        for (var i = 0; i < texto.length; i++) {
+            if (texto[i] === ' ' && (corte === -1 || Math.abs(i - mitad) < Math.abs(corte - mitad))) corte = i;
+        }
+        return corte === -1 ? texto : [texto.slice(0, corte), texto.slice(corte + 1)];
+    }
+
+
     // ══ Gráficos por pestaña ══
     var graficos = {
-        // 1. Producción quirófano
+        // 1. Producción quirófano — pastillas de filtro real por región
         prod: function () {
             crearBarrasH(
                 'chartProdHospital',
-                prodPorHospital.map(function (h) { return h.hospital; }),
+                prodPorHospital.map(function (h) { return enDosLineas(h.hospital); }),   // nombres en dos líneas
                 [{ label: 'Producción', data: prodPorHospital.map(function (h) { return parseInt(h.produccion, 10); }), color: dashboardColors.primary }],
                 'Sin producción de quirófano por hospital para los filtros elegidos'
             );
+            // Color fijo por región según la lista completa (no cambia al filtrar)
+            var todasRegiones = opcionesRegion.map(function (o) { return o.valor; });
+            var colorRegion = function (r) {
+                var i = todasRegiones.indexOf(r);
+                return paleta[(i === -1 ? 0 : i) % paleta.length];
+            };
+            var regiones = prodPorRegion.map(function (r) { return r.region; });
             crearDona(
                 'chartProdRegion',
-                prodPorRegion.map(function (r) { return r.region; }),
+                regiones,
                 prodPorRegion.map(function (r) { return parseInt(r.produccion, 10); }),
-                null,
+                regiones.map(colorRegion),
                 'Sin producción de quirófano por región para los filtros elegidos'
             );
+            pastillasReal('[data-pills-prod]', 'region', opcionesRegion, colorRegion, ['chartProdRegion']);
         },
 
-        // 2. Producción hospitalaria
+        // 2. Producción hospitalaria — pastillas de filtro real por tipo de cirugía y por complejidad
         hosp: function () {
             crearBarrasH(
                 'chartHospCirugias',
-                hospFilas.map(function (f) { return f.hospital; }),
+                hospFilas.map(function (f) { return enDosLineas(f.hospital); }),   // nombres en dos líneas
                 [
                     { label: 'Urgencia',    data: hospFilas.map(function (f) { return parseInt(f.urgencia, 10); }),    color: dashboardColors.danger },
                     { label: 'Programadas', data: hospFilas.map(function (f) { return parseInt(f.programadas, 10); }), color: dashboardColors.success }
@@ -714,15 +939,16 @@
                 'Sin cirugías registradas para los filtros elegidos'
             );
 
+            var colorComplejidad = { 'Alta': dashboardColors.danger, 'Mediana': dashboardColors.warning, 'Baja': dashboardColors.success, 'Desconocida': dashboardColors.slate };
             var etiquetas = ['Alta', 'Mediana', 'Baja'];
             var valores   = [hospKpi.alta || 0, hospKpi.mediana || 0, hospKpi.baja || 0];
-            var colores   = [dashboardColors.danger, dashboardColors.warning, dashboardColors.success];
-            if ((hospKpi.desconocido || 0) > 0) {
-                etiquetas.push('Desconocida');
-                valores.push(hospKpi.desconocido);
-                colores.push(dashboardColors.slate);
-            }
-            crearDona('chartHospComplejidad', etiquetas, valores, colores, 'Sin cirugías programadas por complejidad para los filtros elegidos');
+            if ((hospKpi.desconocido || 0) > 0) { etiquetas.push('Desconocida'); valores.push(hospKpi.desconocido); }
+            crearDona('chartHospComplejidad', etiquetas, valores, etiquetas.map(function (e) { return colorComplejidad[e]; }),
+                'Sin cirugías programadas por complejidad para los filtros elegidos');
+
+            var colorTipo = { 'Urgencia': dashboardColors.danger, 'Programadas': dashboardColors.success };
+            pastillasReal('[data-pills-tipo-cirugia]', 'tipo_cirugia', opcionesTipoCirugia, function (v) { return colorTipo[v]; }, ['chartHospCirugias']);
+            pastillasReal('[data-pills-hosp]', 'complejidad', opcionesComplejidad, function (v) { return colorComplejidad[v]; }, ['chartHospComplejidad']);
         }
     };
 
@@ -744,6 +970,10 @@
             // Excel de la pestaña activa
             document.querySelectorAll('[data-tab-only]').forEach(function (el) {
                 el.style.display = el.dataset.tabOnly === tab ? '' : 'none';
+            });
+            // Filtros que corresponden solo a una pestaña (tipo de cirugía y complejidad)
+            document.querySelectorAll('[data-filtro-tabs]').forEach(function (el) {
+                el.style.display = el.dataset.filtroTabs.split(' ').indexOf(tab) !== -1 ? '' : 'none';
             });
 
             // Mantener la pestaña al filtrar, limpiar o recargar

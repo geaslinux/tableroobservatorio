@@ -35,41 +35,6 @@
     .cs-breadcrumb a:hover { color: var(--teal); }
     .cs-breadcrumb strong { color: var(--text-main); font-weight: 600; }
 
-    .cs-kpi-cards {
-        display: flex; gap: 14px; flex-wrap: wrap;
-        margin-bottom: 16px;
-    }
-    .cs-kpi-card {
-        background: var(--white);
-        border-radius: 12px;
-        border: 0.5px solid var(--border);
-        padding: 14px 18px 16px;
-        min-width: 150px;
-        text-align: center;
-        flex: 1 1 150px;
-    }
-    .cs-kpi-card-label {
-        display: inline-block;
-        font-size: 11px; font-weight: 700;
-        letter-spacing: 0.5px;
-        padding: 4px 16px;
-        border-radius: 14px;
-        margin-bottom: 10px;
-        background: var(--teal);
-        color: #fff;
-        white-space: nowrap;
-    }
-    .cs-kpi-card.is-navy .cs-kpi-card-label { background: var(--navy); }
-    .cs-kpi-card.is-danger .cs-kpi-card-label { background: var(--danger); }
-    .cs-kpi-card-value {
-        background: #ececec;
-        border-radius: 8px;
-        padding: 10px 0;
-        font-size: 22px; font-weight: 700;
-        color: var(--teal);
-    }
-    .cs-kpi-card.is-navy .cs-kpi-card-value { color: var(--navy); }
-    .cs-kpi-card.is-danger .cs-kpi-card-value { color: var(--danger); }
 
     .cs-panel {
         background: var(--white);
@@ -174,20 +139,11 @@
     </div>
 
     <!-- ── TARJETAS KPI ── -->
-    <div class="cs-kpi-cards">
-        <div class="cs-kpi-card">
-            <span class="cs-kpi-card-label">REGISTROS</span>
-            <div class="cs-kpi-card-value"><?= number_format($totalRegistros, 0, ',', '.') ?></div>
-        </div>
-        <div class="cs-kpi-card is-navy">
-            <span class="cs-kpi-card-label">HOSPITALES</span>
-            <div class="cs-kpi-card-value"><?= number_format($totalHospitales, 0, ',', '.') ?></div>
-        </div>
-        <div class="cs-kpi-card is-danger">
-            <span class="cs-kpi-card-label">TOTAL TURNOS</span>
-            <div class="cs-kpi-card-value"><?= number_format($totalTurnos, 0, ',', '.') ?></div>
-        </div>
-    </div>
+    <?= view('partials/kpi_cards', ['tarjetas' => [
+        ['label' => 'Registros', 'valor' => $totalRegistros, 'icono' => 'fa-clipboard-list', 'color' => 'teal'],
+        ['label' => 'Hospitales', 'valor' => $totalHospitales, 'icono' => 'fa-hospital', 'color' => 'navy'],
+        ['label' => 'Total turnos', 'valor' => $totalTurnos, 'icono' => 'fa-calendar-check', 'color' => 'red'],
+    ]]) ?>
 
     <!-- PANEL PRINCIPAL -->
     <div class="cs-panel">

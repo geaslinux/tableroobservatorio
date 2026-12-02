@@ -16,26 +16,64 @@ class TurnoHospitalarioController extends BaseController
     private $campos = ['turnos_atendidos', 'ausentes', 'cancelados', 'sin_codificar'];
 
     // ─── Filtros reutilizables ───────────────────────────────────────────
-    private function aplicarFiltros($model)
+    // Ejercicio, mes, efector y región admiten varios valores (desplegable múltiple y pastillas de los gráficos).
+    // El filtro de región necesita el join con efector.
+    private function leerFiltros(): array
     {
-        $filtro_ejercicio = $this->request->getGet('ejercicio') ?? '';
-        $filtro_mes       = $this->request->getGet('mes')       ?? '';
-        $filtro_efector   = $this->request->getGet('efector')   ?? '';
-        $filtro_region    = $this->request->getGet('region')    ?? '';
+        $filtro_ejercicio = filtro_lista('ejercicio');
+        $filtro_mes       = filtro_lista('mes');
+        $filtro_efector   = filtro_lista('efector');
+        $filtro_region    = filtro_lista('region');
         $filtro_estado    = $this->request->getGet('estado')    ?? '';
 
-        if ($filtro_ejercicio) $model->where('turno_hospitalario.ejercicio',  $filtro_ejercicio);
-        if ($filtro_mes)       $model->where('turno_hospitalario.mes',        $filtro_mes);
-        if ($filtro_efector)   $model->where('turno_hospitalario.efector_id', $filtro_efector);
-        if ($filtro_region)    $model->where('efector.region',                $filtro_region);
+        return compact('filtro_ejercicio', 'filtro_mes', 'filtro_efector', 'filtro_region', 'filtro_estado');
+    }
 
-        if ($filtro_estado != '') {
-            $model->where('turno_hospitalario.estado', $filtro_estado);
+    // $sin: nombre de un filtro que no se aplica (opciones de las pastillas)
+    private function filtrar($model, array $f, string $sin = '')
+    {
+        if ($sin !== 'ejercicio') aplicar_filtro_lista($model, 'turno_hospitalario.ejercicio',  $f['filtro_ejercicio']);
+        if ($sin !== 'mes')       aplicar_filtro_lista($model, 'turno_hospitalario.mes',        $f['filtro_mes']);
+        if ($sin !== 'efector')   aplicar_filtro_lista($model, 'turno_hospitalario.efector_id', $f['filtro_efector']);
+        if ($sin !== 'region')    aplicar_filtro_lista($model, 'efector.region',                $f['filtro_region']);
+
+        if ($f['filtro_estado'] != '') {
+            $model->where('turno_hospitalario.estado', $f['filtro_estado']);
         } else {
             $model->whereIn('turno_hospitalario.estado', ['activo', 'desactivado']);
         }
 
-        return compact('filtro_ejercicio', 'filtro_mes', 'filtro_efector', 'filtro_region', 'filtro_estado');
+        return $model;
+    }
+
+    private function aplicarFiltros($model)
+    {
+        $filtros = $this->leerFiltros();
+        $this->filtrar($model, $filtros);
+
+        return $filtros;
+    }
+
+    // Opciones de las pastillas con su cantidad de turnos otorgados: cada filtro se calcula sin sí mismo,
+    // así las opciones desmarcadas siguen a la vista para volver a marcarlas
+    private function opcionesFiltros(array $f): array
+    {
+        $db = \Config\Database::connect();
+        $otorgados = 'SUM(turno_hospitalario.turnos_atendidos + turno_hospitalario.ausentes + turno_hospitalario.cancelados + turno_hospitalario.sin_codificar)';
+        $base = function (string $sin) use ($db, $f) {
+            $b = $db->table('turno_hospitalario')->join('efector', 'efector.efector_id = turno_hospitalario.efector_id', 'left');
+            return $this->filtrar($b, $f, $sin);
+        };
+
+        $opcionesEfector = array_map(static fn ($r) => ['valor' => (string) $r['valor'], 'texto' => $r['texto'] ?: 'SIN EFECTOR', 'cantidad' => (int) $r['cantidad']],
+            $base('efector')->select("turno_hospitalario.efector_id AS valor, efector.nombre AS texto, {$otorgados} AS cantidad", false)
+                ->groupBy('turno_hospitalario.efector_id, efector.nombre')->orderBy('efector.nombre', 'ASC')->get()->getResultArray());
+
+        $opcionesRegion = array_map(static fn ($r) => ['valor' => (string) $r['valor'], 'cantidad' => (int) $r['cantidad']],
+            $base('region')->select("COALESCE(NULLIF(TRIM(efector.region), ''), 'SIN DATO') AS valor, {$otorgados} AS cantidad", false)
+                ->groupBy('valor')->orderBy('valor', 'ASC')->get()->getResultArray());
+
+        return compact('opcionesEfector', 'opcionesRegion');
     }
 
     // ─── Index (estadísticas de gestión de especialidades) ─────────────
@@ -80,6 +118,7 @@ class TurnoHospitalarioController extends BaseController
         $porFila   = [];   // mes + efector
         $porMes    = [];
         $porEfector = [];
+        $porRegion  = [];   // tarjeta: turnos y ausentismo por región
         $totales   = $vacio;
 
         foreach ($filas as $f) {
@@ -98,6 +137,10 @@ class TurnoHospitalarioController extends BaseController
             $clave = $f['ejercicio'] . '|' . $f['mes'];
             if (!isset($porMes[$clave])) $porMes[$clave] = ['ejercicio' => (string) $f['ejercicio'], 'mes' => $f['mes']] + $vacio;
             if (!isset($porEfector[$nombre])) $porEfector[$nombre] = $vacio;
+            $region = trim((string) $f['region']) !== '' ? $f['region'] : 'SIN DATO';
+            $porRegion[$region] ??= ['region' => $region] + $vacio + ['efectores' => []];
+            $porRegion[$region]['efectores'][$nombre] = true;
+            foreach ($v as $k => $n) $porRegion[$region][$k] += $n;
             foreach ($v as $k => $n) {
                 $porMes[$clave][$k]    += $n;
                 $porEfector[$nombre][$k] += $n;
@@ -115,6 +158,11 @@ class TurnoHospitalarioController extends BaseController
         $porMes = array_values($porMes);
         usort($porMes, $cronologico);
         uasort($porEfector, function ($a, $b) { return $b['total'] <=> $a['total']; });
+        $porRegion = array_values(array_map(static function ($r) {
+            $r['efectores'] = count($r['efectores']);
+            return $r;
+        }, $porRegion));
+        usort($porRegion, static fn ($a, $b) => $b['total'] <=> $a['total']);
 
         // ── KPIs ──
         $pct = function ($n) use ($totales) { return $totales['total'] > 0 ? $n * 100 / $totales['total'] : 0; };
@@ -137,7 +185,8 @@ class TurnoHospitalarioController extends BaseController
         $reg         = model('UserLastVisitModel')->where('user_id', user_id())->where('modulo', 'turno_hospitalario')->first();
         $ultimaVista = $reg ? $reg->ultima_vista : '2000-01-01 00:00:00';
 
-        return view('turno_hospitalario/turno_hospitalario_list', array_merge($filtros, [
+        return view('turno_hospitalario/turno_hospitalario_list', array_merge($filtros, $this->opcionesFiltros($filtros), [
+            'porRegion'          => $porRegion,
             'ejercicios'         => $ejercicios,
             'efectores'          => $efectores,
             'regiones'           => $regiones,

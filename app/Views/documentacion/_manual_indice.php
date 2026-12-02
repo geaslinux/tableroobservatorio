@@ -10,7 +10,8 @@
 ?>
 <aside class="mn-sidebar" id="mnSidebar">
     <div class="mn-buscar">
-        <form method="GET" action="<?= base_url(route_to('manual_rol', $rol)) ?>">
+        <!-- Buscador del manual: no lleva la barra "Filtros aplicados" (public/js/filtros-aplicados.js) -->
+        <form method="GET" action="<?= base_url(route_to('manual_rol', $rol)) ?>" data-sin-filtros-aplicados>
             <i class="fas fa-search"></i>
             <input type="search" name="q" placeholder="Buscar en el manual..." value="<?= esc($buscar ?? '') ?>" aria-label="Buscar en el manual">
         </form>

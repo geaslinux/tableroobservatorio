@@ -13,11 +13,13 @@ class ProduccionQuirofanoController extends BaseController
     {
         $filtro_ejercicio = $this->request->getGet('ejercicio')  ?? '';
         $filtro_efector   = $this->request->getGet('efector_id') ?? '';
-        $filtro_region    = $this->request->getGet('region')     ?? '';
+        // Región puede venir varias (pastillas del panel de Quirófano)
+        $regiones         = filtro_lista('region');
+        $filtro_region    = count($regiones) === 1 ? $regiones[0] : '';
 
         if ($filtro_ejercicio) $model->where('produccion_quirofano.ejercicio', $filtro_ejercicio);
         if ($filtro_efector)   $model->where('produccion_quirofano.efector_id', $filtro_efector);
-        if ($filtro_region)    $model->where('efector.region', $filtro_region);
+        aplicar_filtro_lista($model, 'efector.region', $regiones);
 
         return compact('filtro_ejercicio', 'filtro_efector', 'filtro_region');
     }

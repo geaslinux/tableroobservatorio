@@ -213,13 +213,18 @@
 </style>
 
 <?php
-    // Parámetros de filtro para los links de exportación
-    $queryFiltros = http_build_query(array_filter([
+    // Parámetros de filtro para los links de exportación (incluye los filtros de varios valores de las pastillas)
+    $paramsExcel = array_filter([
         'hospital'          => $filtro_hospital,
         'region'            => $filtro_region,
         'nivel_complejidad' => $filtro_nivel,
-    ], 'strlen'));
+    ], 'strlen');
+    foreach (['turno' => $filtro_turno, 'tipo_profesional' => $filtro_tipo_profesional, 'revista' => $filtro_revista] as $param => $valores) {
+        if ($valores) $paramsExcel[$param] = $valores;
+    }
+    $queryFiltros = http_build_query($paramsExcel);
     $queryFiltros = $queryFiltros !== '' ? '?' . $queryFiltros : '';
+
 
     $totalTurnosTabla = array_sum(array_column($cartaPorEspecialidad, 'turnos'));
     $totalAgendasTabla = array_sum(array_column($cartaPorEspecialidad, 'agendas'));
@@ -293,6 +298,20 @@
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <!-- TURNO y TIPO DE PROFESIONAL (solo Carta de servicio) y SITUACIÓN DE REVISTA (solo RRHH):
+                     selección múltiple, los mismos filtros que las pastillas de los gráficos -->
+                <div class="ml-filtro-group" data-filtro-tabs="carta">
+                    <span class="ml-filtro-label">Turno</span>
+                    <?= select_lista('turno', $opcionesTurno, $filtro_turno) ?>
+                </div>
+                <div class="ml-filtro-group" data-filtro-tabs="carta">
+                    <span class="ml-filtro-label">Tipo de profesional</span>
+                    <?= select_lista('tipo_profesional', $opcionesTipoProfesional, $filtro_tipo_profesional) ?>
+                </div>
+                <div class="ml-filtro-group" data-filtro-tabs="rrhh">
+                    <span class="ml-filtro-label">Situación de revista</span>
+                    <?= select_lista('revista', $opcionesRevista, $filtro_revista) ?>
+                </div>
                 <!-- ACCIONES -->
                 <div class="ml-filtro-group">
                     <span class="ml-filtro-label">&nbsp;</span>
@@ -351,7 +370,22 @@
                     <div class="ml-kpi-value"><?= number_format($cartaKpi['hospitales'] ?? 0, 0, ',', '.') ?></div>
                 </div>
             </div>
+            <div class="ml-kpi-card kpi-teal">
+                <div class="ml-kpi-icon"><i class="fas fa-clipboard-list"></i></div>
+                <div class="ml-kpi-content">
+                    <div class="ml-kpi-label">Agendas</div>
+                    <div class="ml-kpi-value"><?= number_format($cartaKpi['agendas'] ?? 0, 0, ',', '.') ?></div>
+                </div>
+            </div>
+            <div class="ml-kpi-card kpi-blue">
+                <div class="ml-kpi-icon"><i class="fas fa-divide"></i></div>
+                <div class="ml-kpi-content">
+                    <div class="ml-kpi-label">Turnos por agenda</div>
+                    <div class="ml-kpi-value"><?= ($cartaKpi['agendas'] ?? 0) > 0 ? number_format($cartaKpi['turnos'] / $cartaKpi['agendas'], 1, ',', '.') : '0' ?></div>
+                </div>
+            </div>
         </div>
+
 
         <!-- ── ESTADÍSTICAS CARTA DE SERVICIO ── -->
         <div class="ml-panel ml-stats-panel" data-stats-panel>
@@ -361,11 +395,12 @@
                     <i class="fas fa-eye-slash"></i> <span>Ocultar estadísticas</span>
                 </button>
             </div>
-            <div class="ml-stats-body">
+            <!-- pg-layout: tabla 40% / gráficos 60% (public/css/panel-graficos.css) -->
+            <div class="ml-stats-body pg-layout">
                 <!-- Tabla detalle -->
                 <div class="ml-stats-table-wrap">
                     <div class="ml-chart-title" style="text-align:left;">Turnos por especialidad</div>
-                    <table class="ml-stats-table">
+                    <table class="ml-stats-table" id="tablaCartaEspecialidad" data-pg-paginar="10">
                         <thead>
                             <tr><th>Especialidad</th><th class="num">Agendas</th><th class="num">Turnos</th></tr>
                         </thead>
@@ -389,16 +424,30 @@
                     </table>
                 </div>
 
-                <!-- Barras por día -->
-                <div class="ml-chart-box">
-                    <div class="ml-chart-title">Turnos por día de atención</div>
-                    <div class="ml-chart-canvas"><canvas id="chartCartaDias"></canvas></div>
-                </div>
+                <!-- Un gráfico a la vez: los botones cambian entre barras y dona (public/js/panel-graficos.js) -->
+                <div class="pg-switch-wrap" data-pg-switch>
+                    <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                        <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="barras">
+                            <i class="fas fa-chart-bar"></i> Turnos por día
+                        </button>
+                        <button type="button" role="tab" aria-selected="false" data-pg-ver="dona">
+                            <i class="fas fa-chart-pie"></i> Por tipo de profesional
+                        </button>
+                    </div>
 
-                <!-- Dona por tipo de profesional -->
-                <div class="ml-chart-box">
-                    <div class="ml-chart-title">Turnos por tipo de profesional</div>
-                    <div class="ml-chart-canvas"><canvas id="chartCartaTipo"></canvas></div>
+                    <!-- Barras por día; pastillas por turno (series de las barras) -->
+                    <div class="ml-chart-box pg-vista is-active" data-pg-vista="barras">
+                        <div class="ml-chart-title">Turnos por día de atención</div>
+                        <div class="pg-pills" id="pastillasTurno" role="group" aria-label="Filtrar por turno"></div>
+                        <div class="ml-chart-canvas" style="height:380px;"><canvas id="chartCartaDias"></canvas></div>
+                    </div>
+
+                    <!-- Dona por tipo de profesional; pastillas por tipo (reemplazan a la leyenda) -->
+                    <div class="ml-chart-box pg-vista" data-pg-vista="dona">
+                        <div class="ml-chart-title">Turnos por tipo de profesional</div>
+                        <div class="pg-pills" id="pastillasTipoProfesional" role="group" aria-label="Filtrar por tipo de profesional"></div>
+                        <div class="ml-chart-canvas pg-dona"><canvas id="chartCartaTipo"></canvas></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -437,7 +486,15 @@
                     <div class="ml-kpi-value"><?= number_format($rrhhKpi['hospitales'] ?? 0, 0, ',', '.') ?></div>
                 </div>
             </div>
+            <div class="ml-kpi-card kpi-teal">
+                <div class="ml-kpi-icon"><i class="fas fa-laptop-medical"></i></div>
+                <div class="ml-kpi-content">
+                    <div class="ml-kpi-label">Con telemedicina</div>
+                    <div class="ml-kpi-value"><?= number_format($rrhhKpi['telemedicina'] ?? 0, 0, ',', '.') ?></div>
+                </div>
+            </div>
         </div>
+
 
         <!-- ── ESTADÍSTICAS RRHH ── -->
         <div class="ml-panel ml-stats-panel" data-stats-panel>
@@ -447,11 +504,12 @@
                     <i class="fas fa-eye-slash"></i> <span>Ocultar estadísticas</span>
                 </button>
             </div>
-            <div class="ml-stats-body">
+            <!-- pg-layout: tabla 40% / gráficos 60% (public/css/panel-graficos.css) -->
+            <div class="ml-stats-body pg-layout">
                 <!-- Tablas detalle -->
                 <div class="ml-stats-table-wrap">
                     <div class="ml-chart-title" style="text-align:left;">Profesionales por especialidad</div>
-                    <table class="ml-stats-table">
+                    <table class="ml-stats-table" id="tablaRrhhEspecialidad" data-pg-paginar="10">
                         <thead>
                             <tr><th>Especialidad</th><th class="num">Profesionales</th></tr>
                         </thead>
@@ -474,7 +532,7 @@
                     </table>
 
                     <div class="ml-chart-title" style="text-align:left;">Actividades asignadas</div>
-                    <table class="ml-stats-table">
+                    <table class="ml-stats-table" id="tablaRrhhActividades" data-pg-paginar="10">
                         <thead>
                             <tr><th>Actividad</th><th class="num">Profesionales</th></tr>
                         </thead>
@@ -492,16 +550,29 @@
                     </table>
                 </div>
 
-                <!-- Barras por especialidad -->
-                <div class="ml-chart-box">
-                    <div class="ml-chart-title">Profesionales por especialidad</div>
-                    <div class="ml-chart-canvas"><canvas id="chartRrhhEspecialidad"></canvas></div>
-                </div>
+                <!-- Un gráfico a la vez: los botones cambian entre barras y dona (public/js/panel-graficos.js) -->
+                <div class="pg-switch-wrap" data-pg-switch>
+                    <div class="pg-switch" role="tablist" aria-label="Elegir gráfico">
+                        <button type="button" class="is-active" role="tab" aria-selected="true" data-pg-ver="barras">
+                            <i class="fas fa-chart-bar"></i> Por especialidad
+                        </button>
+                        <button type="button" role="tab" aria-selected="false" data-pg-ver="dona">
+                            <i class="fas fa-chart-pie"></i> Situación de revista
+                        </button>
+                    </div>
 
-                <!-- Dona por situación de revista -->
-                <div class="ml-chart-box">
-                    <div class="ml-chart-title">Situación de revista</div>
-                    <div class="ml-chart-canvas"><canvas id="chartRrhhRevista"></canvas></div>
+                    <!-- Barras por especialidad (nombres en dos líneas) -->
+                    <div class="ml-chart-box pg-vista is-active" data-pg-vista="barras">
+                        <div class="ml-chart-title">Profesionales por especialidad</div>
+                        <div class="ml-chart-canvas" style="height:<?= max(330, count($rrhhPorEspecialidad) * 40 + 50) ?>px;"><canvas id="chartRrhhEspecialidad"></canvas></div>
+                    </div>
+
+                    <!-- Dona por situación de revista; pastillas por situación (reemplazan a la leyenda) -->
+                    <div class="ml-chart-box pg-vista" data-pg-vista="dona">
+                        <div class="ml-chart-title">Situación de revista</div>
+                        <div class="pg-pills" id="pastillasRevista" role="group" aria-label="Filtrar por situación de revista"></div>
+                        <div class="ml-chart-canvas pg-dona"><canvas id="chartRrhhRevista"></canvas></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -526,6 +597,17 @@
     var rrhhPorEspecialidad     = <?= json_encode($rrhhPorEspecialidad) ?>;
     var rrhhPorRevista          = <?= json_encode($rrhhPorRevista) ?>;
 
+    // Filtros de varios valores: opciones completas (con su cantidad) y las elegidas.
+    // Las pastillas muestran todas las opciones, también las desmarcadas, para poder volver a marcarlas.
+    var opcionesTurno           = <?= json_encode($opcionesTurno) ?>;
+    var opcionesTipoProfesional = <?= json_encode($opcionesTipoProfesional) ?>;
+    var opcionesRevista         = <?= json_encode($opcionesRevista) ?>;
+    var filtrosLista = {
+        turno:            <?= json_encode($filtro_turno) ?>,
+        tipo_profesional: <?= json_encode($filtro_tipo_profesional) ?>,
+        revista:          <?= json_encode($filtro_revista) ?>
+    };
+
     // Paleta común de los gráficos (public/js/dashboard-colors.js)
     var paleta = chartPalette;
 
@@ -536,6 +618,24 @@
         'NOCHE':    dashboardColors.secondary,
         'SIN DATO': dashboardColors.slate
     };
+    // Color de una opción según su lugar en la lista COMPLETA: no cambia al filtrar
+    function colorOpcion(opciones, valor) {
+        var i = opciones.map(function (o) { return o.valor; }).indexOf(valor);
+        return paleta[(i < 0 ? 0 : i) % paleta.length];
+    }
+    function colorTurno(t) { return coloresTurno[t] || colorOpcion(opcionesTurno, t); }
+
+    // Pastillas de filtro real a partir de la lista de opciones (public/js/panel-graficos.js)
+    function pastillas(contenedor, param, opciones, colorDe, graficos) {
+        if (!window.PanelGraficos) return;
+        PanelGraficos.pastillasFiltro({
+            pastillas: contenedor,
+            param: param,
+            opciones: opciones.map(function (o) { return { valor: o.valor, color: colorDe(o.valor), cantidad: Number(o.cantidad) || 0 }; }),
+            seleccion: filtrosLista[param],
+            ocultarLeyenda: graficos
+        });
+    }
 
     function esMovil() {
         return window.matchMedia('(max-width: 600px)').matches;
@@ -596,7 +696,8 @@
         caja.appendChild(document.createTextNode(mensaje));
     }
 
-    function crearDona(canvasId, etiquetas, valores, mensajeSinDatos) {
+    // colores (opcional): un color por etiqueta; si no se pasa, la paleta en orden
+    function crearDona(canvasId, etiquetas, valores, mensajeSinDatos, colores) {
         var seccionesConDatos = valores.filter(function (v) { return Number(v) > 0; }).length;
         if (seccionesConDatos === 0) { mostrarSinDatos(canvasId, mensajeSinDatos); return; }
 
@@ -606,7 +707,7 @@
                 labels: etiquetas,
                 datasets: [{
                     data: valores,
-                    backgroundColor: etiquetas.map(function (e, i) { return paleta[i % paleta.length]; }),
+                    backgroundColor: colores || etiquetas.map(function (e, i) { return paleta[i % paleta.length]; }),
                     borderColor: '#ffffff',
                     borderWidth: 0,
                     spacing: seccionesConDatos > 1 ? 8 : 0,
@@ -654,30 +755,55 @@
         var datasets = turnos.map(function (t, i) {
             return {
                 label: t,
-                backgroundColor: coloresTurno[t] || paleta[i % paleta.length],
+                backgroundColor: colorTurno(t),   // mismo color que su pastilla
                 maxBarThickness: 60,
                 borderRadius: 4,
                 data: dias.map(function (dia) { return cartaPorDia[t][dia] || 0; })
             };
         });
 
+        // Barras agrupadas (un turno al lado del otro). Debajo de cada día va el total de los turnos
+        // visibles: se recalcula si se desmarca un turno en las pastillas.
+        var totalDiaEnEtiqueta = {
+            id: 'totalDiaEnEtiqueta',
+            beforeUpdate: function (chart) {
+                chart.data.labels = dias.map(function (dia, i) {
+                    var total = chart.data.datasets.reduce(function (s, ds, d) {
+                        return s + (chart.isDatasetVisible(d) ? (Number(ds.data[i]) || 0) : 0);
+                    }, 0);
+                    return [dia, 'Total: ' + total.toLocaleString('es-AR')];
+                });
+            }
+        };
+
         new Chart(document.getElementById('chartCartaDias'), {
             type: 'bar',
-            data: { labels: dias, datasets: datasets },
+            plugins: [totalDiaEnEtiqueta],
+            data: { labels: dias.slice(), datasets: datasets },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                datasets: { bar: { categoryPercentage: 0.6, barPercentage: 0.9 } },
                 plugins: {
                     legend: { position: 'top' },
+                    tooltip: {
+                        callbacks: {
+                            title: function (items) { return items.length ? dias[items[0].dataIndex] : ''; }
+                        }
+                    },
+                    // Valor encima de cada barra
                     datalabels: {
-                        color: window.colorEtiqueta || '#1d2b3c', // blanco u oscuro según el segmento (dashboard-colors.js)
+                        anchor: 'end', align: 'end', offset: 2,
+                        color: '#1d2b3c',
                         font: { weight: 'bold', size: 11 },
-                        formatter: function (value) { return value > 0 ? value : ''; }
+                        display: function (ctx) { return ctx.dataset.data[ctx.dataIndex] > 0; },
+                        formatter: function (value) { return value.toLocaleString('es-AR'); }
                     }
                 },
                 scales: {
-                    x: { stacked: true, ticks: { autoSkip: false } },
-                    y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }
+                    x: { ticks: { autoSkip: false } },
+                    // grace: espacio arriba para el número de cada barra
+                    y: { beginAtZero: true, grace: '12%', ticks: { precision: 0 } }
                 },
                 layout: { padding: 10 }
             }
@@ -689,8 +815,15 @@
         'chartCartaTipo',
         cartaPorTipoProfesional.map(function (d) { return d.tipo_profesional; }),
         cartaPorTipoProfesional.map(function (d) { return parseInt(d.turnos, 10); }),
-        'Sin turnos por tipo de profesional para los filtros elegidos'
+        'Sin turnos por tipo de profesional para los filtros elegidos',
+        cartaPorTipoProfesional.map(function (d) { return colorOpcion(opcionesTipoProfesional, d.tipo_profesional); })
     );
+
+    // Pastillas de filtro real: turno (barras por día) y tipo de profesional (dona).
+    // Al hacer clic se recarga la página con el filtro: cambian la tabla, las tarjetas, los gráficos y el Excel.
+    pastillas('pastillasTurno', 'turno', opcionesTurno, colorTurno, ['chartCartaDias']);
+    pastillas('pastillasTipoProfesional', 'tipo_profesional', opcionesTipoProfesional,
+        function (v) { return colorOpcion(opcionesTipoProfesional, v); }, ['chartCartaTipo']);
     }
 
     // ══ Gráficos de RRHH ══
@@ -737,8 +870,19 @@
         'chartRrhhRevista',
         rrhhPorRevista.map(function (d) { return d.revista; }),
         rrhhPorRevista.map(function (d) { return parseInt(d.cantidad, 10); }),
-        'Sin profesionales por situación de revista para los filtros elegidos'
+        'Sin profesionales por situación de revista para los filtros elegidos',
+        rrhhPorRevista.map(function (d) { return colorOpcion(opcionesRevista, d.revista); })
     );
+
+    // Nombres de las especialidades en dos líneas
+    var barrasEsp = Chart.getChart(document.getElementById('chartRrhhEspecialidad'));
+    if (barrasEsp && window.PanelGraficos) {
+        barrasEsp.data.labels = barrasEsp.data.labels.map(PanelGraficos.enDosLineas);
+        barrasEsp.update();
+    }
+    // Pastillas de filtro real por situación de revista (reemplazan a la leyenda de la dona)
+    pastillas('pastillasRevista', 'revista', opcionesRevista,
+        function (v) { return colorOpcion(opcionesRevista, v); }, ['chartRrhhRevista']);
     }
 
     // ══ Pestañas: Carta de servicio / RRHH ══
@@ -759,6 +903,10 @@
             });
             document.querySelectorAll('[data-tab-only]').forEach(function (el) {
                 el.style.display = el.dataset.tabOnly === tab ? '' : 'none';
+            });
+            // Filtros que corresponden solo a una pestaña (turno, tipo de profesional, situación de revista)
+            document.querySelectorAll('[data-filtro-tabs]').forEach(function (el) {
+                el.style.display = el.dataset.filtroTabs.split(' ').indexOf(tab) !== -1 ? '' : 'none';
             });
 
             // Mantener la pestaña al filtrar, limpiar o recargar

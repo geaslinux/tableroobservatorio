@@ -37,22 +37,6 @@
     .le-breadcrumb a:hover { color: var(--teal); }
     .le-breadcrumb strong { color: var(--text-main); font-weight: 600; }
 
-    .le-kpi-cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-    .le-kpi-card {
-        background: var(--white); border-radius: 12px; border: 0.5px solid var(--border);
-        padding: 12px 14px 14px; min-width: 170px; text-align: center; flex: 1 1 170px;
-    }
-    .le-kpi-card-label {
-        display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
-        padding: 4px 12px; border-radius: 14px; margin-bottom: 8px;
-        background: var(--teal); color: #fff; white-space: nowrap;
-    }
-    .le-kpi-card.is-navy .le-kpi-card-label { background: var(--navy); }
-    .le-kpi-card-value {
-        background: #ececec; border-radius: 8px; padding: 9px 0;
-        font-size: 19px; font-weight: 700; color: var(--teal);
-    }
-    .le-kpi-card.is-navy .le-kpi-card-value { color: var(--navy); }
 
     .le-panel { background: var(--white); border-radius: 12px; border: 0.5px solid var(--border); overflow: hidden; margin-bottom: 16px; }
     .le-panel-header {
@@ -132,24 +116,12 @@
     </div>
 
     <!-- KPI CARDS -->
-    <div class="le-kpi-cards">
-        <div class="le-kpi-card">
-            <span class="le-kpi-card-label">PACIENTES EN ESPERA</span>
-            <div class="le-kpi-card-value"><?= number_format($totalPacientes, 0, ',', '.') ?></div>
-        </div>
-        <div class="le-kpi-card">
-            <span class="le-kpi-card-label">COMP. ALTA</span>
-            <div class="le-kpi-card-value"><?= number_format($totalAlta, 0, ',', '.') ?></div>
-        </div>
-        <div class="le-kpi-card">
-            <span class="le-kpi-card-label">COMP. MEDIANA</span>
-            <div class="le-kpi-card-value"><?= number_format($totalMediana, 0, ',', '.') ?></div>
-        </div>
-        <div class="le-kpi-card is-navy">
-            <span class="le-kpi-card-label">COMP. BAJA</span>
-            <div class="le-kpi-card-value"><?= number_format($totalBaja, 0, ',', '.') ?></div>
-        </div>
-    </div>
+    <?= view('partials/kpi_cards', ['tarjetas' => [
+        ['label' => 'Pacientes en espera', 'valor' => $totalPacientes, 'icono' => 'fa-users', 'color' => 'teal'],
+        ['label' => 'Complejidad alta', 'valor' => $totalAlta, 'icono' => 'fa-exclamation-triangle', 'color' => 'red'],
+        ['label' => 'Complejidad mediana', 'valor' => $totalMediana, 'icono' => 'fa-exclamation-circle', 'color' => 'amber'],
+        ['label' => 'Complejidad baja', 'valor' => $totalBaja, 'icono' => 'fa-check-circle', 'color' => 'green'],
+    ]]) ?>
 
     <!-- PANEL PRINCIPAL -->
     <div class="le-panel">

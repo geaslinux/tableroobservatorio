@@ -14,26 +14,62 @@ class ChatBotController extends BaseController
     ];
 
     // ─── Filtros reutilizables ───────────────────────────────────────────
-    private function aplicarFiltros($model)
+    // Ejercicio, mes, hospital y región admiten varios valores (desplegable múltiple y pastillas de los gráficos).
+    // El filtro de región necesita el join con efector.
+    private function leerFiltros(): array
     {
-        $filtro_ejercicio = $this->request->getGet('ejercicio') ?? '';
-        $filtro_mes       = $this->request->getGet('mes')       ?? '';
-        $filtro_efector   = $this->request->getGet('efector')   ?? '';
-        $filtro_region    = $this->request->getGet('region')    ?? '';
+        $filtro_ejercicio = filtro_lista('ejercicio');
+        $filtro_mes       = filtro_lista('mes');
+        $filtro_efector   = filtro_lista('efector');
+        $filtro_region    = filtro_lista('region');
         $filtro_estado    = $this->request->getGet('estado')    ?? '';
 
-        if ($filtro_ejercicio) $model->where('chat_bot.ejercicio',  $filtro_ejercicio);
-        if ($filtro_mes)       $model->where('chat_bot.mes',        $filtro_mes);
-        if ($filtro_efector)   $model->where('chat_bot.efector_id', $filtro_efector);
-        if ($filtro_region)    $model->where('efector.region',      $filtro_region);
+        return compact('filtro_ejercicio', 'filtro_mes', 'filtro_efector', 'filtro_region', 'filtro_estado');
+    }
 
-        if ($filtro_estado != '') {
-            $model->where('chat_bot.estado', $filtro_estado);
+    // $sin: nombre de un filtro que no se aplica (opciones de las pastillas)
+    private function filtrar($model, array $f, string $sin = '')
+    {
+        if ($sin !== 'ejercicio') aplicar_filtro_lista($model, 'chat_bot.ejercicio',  $f['filtro_ejercicio']);
+        if ($sin !== 'mes')       aplicar_filtro_lista($model, 'chat_bot.mes',        $f['filtro_mes']);
+        if ($sin !== 'efector')   aplicar_filtro_lista($model, 'chat_bot.efector_id', $f['filtro_efector']);
+        if ($sin !== 'region')    aplicar_filtro_lista($model, 'efector.region',      $f['filtro_region']);
+
+        if ($f['filtro_estado'] != '') {
+            $model->where('chat_bot.estado', $f['filtro_estado']);
         } else {
             $model->whereIn('chat_bot.estado', ['activo', 'desactivado']);
         }
 
-        return compact('filtro_ejercicio', 'filtro_mes', 'filtro_efector', 'filtro_region', 'filtro_estado');
+        return $model;
+    }
+
+    private function aplicarFiltros($model)
+    {
+        $filtros = $this->leerFiltros();
+        $this->filtrar($model, $filtros);
+
+        return $filtros;
+    }
+
+    // Opciones de las pastillas con su cantidad de turnos: cada filtro se calcula sin sí mismo,
+    // así las opciones desmarcadas siguen a la vista para volver a marcarlas
+    private function opcionesFiltros(array $f): array
+    {
+        $db = \Config\Database::connect();
+        $suma = function (string $campo, string $sin) use ($db, $f) {
+            $b = $db->table('chat_bot')
+                ->join('efector', 'efector.efector_id = chat_bot.efector_id', 'left')
+                ->select($campo . ' AS valor, SUM(chat_bot.turnos_otorgados) AS cantidad', false)
+                ->groupBy('valor');
+            return $this->filtrar($b, $f, $sin)->orderBy('valor', 'ASC')->get()->getResultArray();
+        };
+        $mapa = static fn ($filas) => array_map(static fn ($r) => ['valor' => (string) $r['valor'], 'cantidad' => (int) $r['cantidad']], $filas);
+
+        return [
+            'opcionesEjercicio' => $mapa($suma('chat_bot.ejercicio', 'ejercicio')),
+            'opcionesRegion'    => $mapa($suma("COALESCE(NULLIF(TRIM(efector.region), ''), 'SIN DATO')", 'region')),
+        ];
     }
 
     // ─── Index ───────────────────────────────────────────────────────────
@@ -79,7 +115,7 @@ class ChatBotController extends BaseController
         $variosAnios = count(array_unique(array_column($filas, 'ejercicio'))) > 1;
 
         // ── Agregados para tabla, gráficos y tarjetas ──
-        $porMes = $porRegion = $porHospital = [];
+        $porMes = $porRegion = $porHospital = $hospitalesRegion = [];
         foreach ($filas as &$f) {
             $f['turnos'] = (int) $f['turnos'];
             $claveMes    = $f['ejercicio'] . '|' . $f['mes'];
@@ -92,6 +128,7 @@ class ChatBotController extends BaseController
             $porMes[$claveMes]['turnos']     += $f['turnos'];
             $porRegion[$f['region']]          = ($porRegion[$f['region']] ?? 0) + $f['turnos'];
             $porHospital[$f['hospital']]      = ($porHospital[$f['hospital']] ?? 0) + $f['turnos'];
+            $hospitalesRegion[$f['region']][$f['hospital']] = true;
         }
         unset($f);
 
@@ -115,10 +152,17 @@ class ChatBotController extends BaseController
             'hospital_top_n'  => $porHospital ? reset($porHospital) : 0,
         ];
 
+        // Tarjeta: turnos por región con la cantidad de hospitales
+        $regionesDesglose = [];
+        foreach ($porRegion as $region => $turnos) {
+            $regionesDesglose[] = ['region' => $region, 'turnos' => $turnos, 'hospitales' => count($hospitalesRegion[$region] ?? [])];
+        }
+
         // Tabla (como la planilla de referencia): hospital / mes / turnos, en orden cronológico
         $statsFilas = $filas;
 
-        return view('chat_bot/chat_bot_list', array_merge($filtros, [
+        return view('chat_bot/chat_bot_list', array_merge($filtros, $this->opcionesFiltros($filtros), [
+            'regionesDesglose' => $regionesDesglose,
             'ejercicios'  => $ejercicios,
             'efectores'   => $efectores,
             'regiones'    => $regiones,

@@ -486,10 +486,10 @@
                     <div class="ml-kpi-content">
                         <div class="ml-kpi-label">Tipo de carga</div>
                         <?php if ($filtro_ejercicio === ''): ?>
-                            <div class="ml-kpi-value" style="font-size:18px;">Varios años</div>
+                            <div class="ml-kpi-value is-texto">Varios años</div>
                             <div class="ml-kpi-sub">elegí un ejercicio para ver el detalle</div>
                         <?php else: ?>
-                            <div class="ml-kpi-value" style="font-size:18px;"><?= $trKpi['total_meses'] > 0 ? 'Mensual' : 'Anual' ?></div>
+                            <div class="ml-kpi-value is-texto"><?= $trKpi['total_meses'] > 0 ? 'Mensual' : 'Anual' ?></div>
                             <div class="ml-kpi-sub"><?= $trKpi['total_meses'] > 0 ? 'con detalle por mes' : 'solo total del año' ?></div>
                         <?php endif; ?>
                     </div>

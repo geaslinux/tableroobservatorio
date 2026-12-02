@@ -386,7 +386,7 @@
             <?= $kpi('teal', 'fa-briefcase-medical', 'Atenciones', $fmt($gua['total']), $subVariacion, $claseVariacion) ?>
             <?= $kpi('blue', 'fa-hospital', 'Hospitales', $fmt($gua['hospitales']), 'con guardia informada') ?>
             <?= $kpi('purple', 'fa-chart-line', 'Promedio x hospital', $fmt($gua['promedio']), 'atenciones') ?>
-            <?= $kpi('navy', 'fa-stethoscope', 'Servicio principal', '<span style="font-size:17px;">' . esc($gua['servicio_principal']) . '</span>', $fmt($gua['servicios']) . ' servicios con datos') ?>
+            <?= $kpi('navy', 'fa-stethoscope', 'Servicio principal', '<span class="ml-kpi-texto" title="' . esc($gua['servicio_principal'], 'attr') . '">' . esc($gua['servicio_principal']) . '</span>', $fmt($gua['servicios']) . ' servicios con datos') ?>
         </div>
         <div class="hv-graficos">
             <?= $grafico('chartGuaHospitales', 'Top 5 hospitales', !empty($guaTopHospitales), '', 'Sin atenciones de guardia por hospital en el período elegido') ?>

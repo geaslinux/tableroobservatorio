@@ -1,0 +1,152 @@
+/*
+ * Panel de estadísticas con tabla + gráficos (public/js/panel-graficos.js)
+ * - .pg-layout:      tabla a la izquierda (40%) y gráficos a la derecha (60%)
+ * - .pg-switch-wrap: un gráfico a la vez con botones (barras / dona)
+ * - .pg-pills:       pastillas de filtro (reemplazan a la leyenda de la dona)
+ * - .pg-paginador:   paginación de tablas largas
+ * Las reglas de layout llevan !important porque cada vista define su propia grilla
+ * (.at-stats-body, .cr-stats-body, ...) y esta clase tiene que ganarle.
+ */
+
+/* ── Layout: tabla 40% / gráficos 60% ── */
+.pg-layout {
+    display: grid !important;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) !important;
+    grid-template-areas: none !important;
+    gap: 18px !important;
+    align-items: start !important;
+}
+.pg-layout > * { min-width: 0; grid-area: auto !important; }
+
+/* Tablas de estadísticas: en escritorio entran completas en su columna, sin barra de desplazamiento.
+   Los encabezados se parten en dos líneas y las celdas son más compactas.
+   (En celular y con zoom alto se mantiene el desplazamiento horizontal.) */
+@media (min-width: 1001px) and (min-height: 501px) {
+    .pg-layout table { width: 100% !important; min-width: 0 !important; table-layout: auto; font-size: 12px !important; }
+    .pg-layout table thead th {
+        white-space: normal !important; letter-spacing: 0 !important;
+        line-height: 1.2; padding: 7px 4px !important; vertical-align: bottom; font-size: 9.5px !important;
+        overflow-wrap: normal; word-break: normal; hyphens: none;
+    }
+    .pg-layout table tbody td,
+    .pg-layout table tfoot td { padding: 6px 4px !important; }
+    .pg-layout table td:not(.num) { white-space: normal; overflow-wrap: normal; word-break: normal; min-width: 0 !important; }
+}
+/* Pantallas medianas (hasta 1700px): tablas y gráficos mitad y mitad, para que las tablas entren sin barra */
+@media (min-width: 1001px) and (max-width: 1700px) {
+    .pg-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
+}
+
+/* ── Selector de gráfico (un gráfico visible a la vez) ── */
+.pg-switch-wrap { min-width: 0; }
+.pg-switch {
+    display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+    margin: 0 auto 16px; padding: 5px; width: fit-content; max-width: 100%;
+    background: #f4f6f9; border: 0.5px solid #d8dee6; border-radius: 10px;
+}
+.pg-switch button {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 8px 14px; border: none; border-radius: 8px;
+    background: transparent; color: #718096;
+    font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase;
+    cursor: pointer; transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.pg-switch button:hover { background: #e9edf2; color: #1d2b3c; }
+.pg-switch button.is-active { background: #1a2b45; color: #fff; box-shadow: 0 2px 6px rgba(26,43,69,0.2); }
+.pg-switch button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(26,43,69,0.25); }
+.pg-switch-wrap .pg-vista { display: none !important; }
+.pg-switch-wrap .pg-vista.is-active { display: flex !important; flex-direction: column; min-width: 0; }
+
+/* Dona sin leyenda (la reemplazan las pastillas): grande, centrada y con el título separado */
+.pg-switch-wrap .pg-dona { position: relative; width: 100%; max-width: none !important; height: 470px !important; margin: 0 auto; }
+.pg-switch-wrap .pg-vista[data-pg-vista="dona"] > :first-child { margin: 6px 0 22px; }
+
+/* ── Pastillas de filtro ── */
+.pg-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 14px; }
+.pg-pills:empty { display: none; }
+.pg-pill {
+    --pill-color: #708090;
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 14px 6px 10px; border-radius: 999px;
+    border: 1.5px solid var(--pill-color);
+    background: color-mix(in srgb, var(--pill-color) 16%, #fff);
+    color: #1d2b3c; font-family: inherit; font-size: 12px; font-weight: 700; line-height: 1.2;
+    cursor: pointer; transition: background 0.15s, opacity 0.15s, border-color 0.15s, transform 0.1s;
+}
+.pg-pill::before {
+    content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--pill-color); flex-shrink: 0;
+}
+.pg-pill .pg-pill-cant { font-weight: 600; color: #5a6578; }
+.pg-pill:hover { background: color-mix(in srgb, var(--pill-color) 28%, #fff); }
+.pg-pill:active { transform: scale(0.96); }
+.pg-pill:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--pill-color) 35%, transparent); }
+/* Desmarcada: gris y tachada (como la leyenda de Chart.js) */
+.pg-pill[aria-pressed="false"] {
+    background: #f4f6f9; border-color: #d0d7e0; color: #9aa6b5; text-decoration: line-through;
+}
+.pg-pill[aria-pressed="false"]::before { background: #c4ccd6; }
+.pg-pill[aria-pressed="false"] .pg-pill-cant { color: #9aa6b5; }
+
+
+/* Pastillas que recargan la página (filtro real): mientras carga */
+.pg-pills.pg-pills-cargando { opacity: .55; pointer-events: none; cursor: progress; }
+
+/* ── Desplegable de selección múltiple de los filtros generales (select[multiple][data-pg-multi]) ── */
+.pg-multi { position: relative; }
+.pg-multi-boton {
+    width: 220px; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; margin: 0;
+    border: 1px solid #d0d7e0 !important; border-radius: 8px; background: #fff !important; box-shadow: none;
+    color: #1a2b45; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; text-align: left;
+    cursor: pointer; transition: border-color .15s, box-shadow .15s;
+}
+.pg-multi.vacio .pg-multi-boton { font-weight: 500; color: #4a5568; }
+.pg-multi-boton:hover { border-color: #9fb0c6 !important; }
+.pg-multi-boton:focus-visible, .pg-multi.is-open .pg-multi-boton { outline: none; border-color: #1a2b45 !important; box-shadow: 0 0 0 3px rgba(26,43,69,.12); }
+.pg-multi-texto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-multi-boton > i { font-size: 11px; color: #1a2b45; transition: transform .15s; }
+.pg-multi.is-open .pg-multi-boton > i { transform: rotate(180deg); }
+.pg-multi-panel {
+    display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 4000;
+    width: max-content; min-width: 100%; max-width: min(380px, 90vw); max-height: 360px; overflow-y: auto;
+    padding: 6px; background: #fff; color: #2d3748;
+    border: 1px solid #d0d7e0; border-radius: 12px; box-shadow: 0 12px 32px rgba(17,30,48,.22);
+}
+.pg-multi.is-open .pg-multi-panel { display: block; }
+.pg-multi-op {
+    display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 6px 10px; margin: 0;
+    border-radius: 8px; color: #2d3748; font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.pg-multi-op:hover { background: rgba(26,43,69,.07); }
+.pg-multi-op input { width: 16px; height: 16px; accent-color: #1a2b45; margin: 0; cursor: pointer; flex-shrink: 0; }
+.pg-multi-op:has(input:checked) span { color: #1a2b45; font-weight: 700; }
+.pg-multi-todas { color: #5a6578; border-bottom: 1px solid #edf0f4; border-radius: 8px 8px 0 0; margin-bottom: 4px; }
+.pg-multi-acciones {
+    position: sticky; bottom: -6px; margin: 6px -6px -6px; padding: 8px 10px;
+    background: #fff; border-top: 1px solid #edf0f4; border-radius: 0 0 12px 12px; text-align: right;
+}
+
+/* ── Paginador de tablas largas ── */
+.pg-paginador {
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+    padding: 10px 4px 0; font-size: 12.5px; font-weight: 600; color: #1d2b3c;
+}
+.pg-paginador span { margin-right: 4px; }
+.pg-paginador button {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 34px; height: 32px; padding: 0;
+    border: none; border-radius: 8px; background: #1a2b45; color: #fff;
+    font-size: 12px; cursor: pointer; box-shadow: 0 2px 5px rgba(26,43,69,0.25);
+    transition: background 0.15s, transform 0.1s;
+}
+.pg-paginador button:hover:not(:disabled) { background: #2c4468; }
+.pg-paginador button:active:not(:disabled) { transform: scale(0.94); }
+.pg-paginador button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(26,43,69,0.25); }
+.pg-paginador button:disabled { background: #e2e7ee; color: #9aa6b5; box-shadow: none; cursor: default; }
+
+/* ── Responsive ── */
+@media (max-width: 992px) {
+    .pg-layout { grid-template-columns: 1fr !important; }
+}
+@media (max-width: 600px) {
+    .pg-switch-wrap .pg-dona { height: 320px !important; }
+}

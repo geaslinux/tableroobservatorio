@@ -15,13 +15,16 @@ class SaludMentalCamasController extends BaseController
     private function aplicarFiltros($model)
     {
         $filtro_efector   = $this->request->getGet('efector_id') ?? '';
-        $filtro_tipo      = $this->request->getGet('tipo')       ?? '';
-        $filtro_modalidad = $this->request->getGet('modalidad')  ?? '';
+        // Tipo y modalidad pueden venir varios (pastillas del panel de Internación)
+        $tipos            = filtro_lista('tipo');
+        $modalidades      = filtro_lista('modalidad');
+        $filtro_tipo      = count($tipos) === 1 ? $tipos[0] : '';
+        $filtro_modalidad = count($modalidades) === 1 ? $modalidades[0] : '';
         $filtro_region    = $this->request->getGet('region')     ?? '';
 
         if ($filtro_efector)   $model->where('salud_mental_camas.efector_id', $filtro_efector);
-        if ($filtro_tipo)      $model->where('salud_mental_camas.tipo', $filtro_tipo);
-        if ($filtro_modalidad) $model->where('salud_mental_camas.modalidad', $filtro_modalidad);
+        aplicar_filtro_lista($model, 'salud_mental_camas.tipo', $tipos);
+        aplicar_filtro_lista($model, 'salud_mental_camas.modalidad', $modalidades);
         if ($filtro_region)    $model->where('efector.region', $filtro_region);
 
         return compact('filtro_efector', 'filtro_tipo', 'filtro_modalidad', 'filtro_region');

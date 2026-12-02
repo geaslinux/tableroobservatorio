@@ -1,0 +1,184 @@
+/* =============================================================================
+   Tarjetas KPI: un único diseño para todos los módulos.
+   Se carga desde app/Views/layout/main.php ANTES de kpi-responsive.css
+   (que ajusta las tarjetas en tablets, celulares y zoom alto).
+
+   Modelo (app/Views/partials/kpi_cards.php):
+     .ml-kpi-cards > .ml-kpi-card.kpi-<color>
+         .ml-kpi-icon > i
+         .ml-kpi-content > .ml-kpi-label + .ml-kpi-value (+ .ml-kpi-sub)
+
+   Las vistas viejas que todavía usan otro prefijo con la misma estructura
+   (at-, cc-, cb-, gd-, bl-) se igualan con estas mismas reglas.
+
+   Los selectores llevan "body .main-content" adelante para ganarle a los estilos
+   propios que cada vista carga dentro del contenido.
+   ============================================================================= */
+
+/* ── Colores (borde izquierdo e ícono) ── */
+body .main-content :is(.ml-kpi-card, .at-kpi-card, .cc-kpi-card, .cb-kpi-card, .gd-kpi-card, .bl-kpi-card) {
+    background: #fff;
+    border: 1px solid #d0d7e0;
+    border-left: 6px solid #a0aec0;
+    border-radius: 14px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .03);
+    box-sizing: border-box;
+    min-width: 0;
+}
+body .main-content .kpi-teal:is(.ml-kpi-card, .at-kpi-card, .cc-kpi-card, .cb-kpi-card, .gd-kpi-card, .bl-kpi-card)   { border-left-color: #81e6d9; }
+body .main-content .kpi-blue:is(.ml-kpi-card, .at-kpi-card, .cc-kpi-card, .cb-kpi-card, .gd-kpi-card, .bl-kpi-card)   { border-left-color: #90cdf4; }
+body .main-content .kpi-purple:is(.ml-kpi-card, .at-kpi-card, .cc-kpi-card, .cb-kpi-card, .gd-kpi-card, .bl-kpi-card) { border-left-color: #d6bcfa; }
+body .main-content .kpi-navy:is(.ml-kpi-card, .at-kpi-card, .cc-kpi-card, .cb-kpi-card, .gd-kpi-card, .bl-kpi-card)   { border-left-color: #a0aec0; }
+body .main-content .kpi-green:is(.ml-kpi-card, .at-kpi-card, .cc-kpi-card, .cb-kpi-card, .gd-kpi-card, .bl-kpi-card)  { border-left-color: #9ae6b4; }
+body .main-content .kpi-red:is(.ml-kpi-card, .at-kpi-card, .cc-kpi-card, .cb-kpi-card, .gd-kpi-card, .bl-kpi-card)    { border-left-color: #feb2b2; }
+body .main-content :is(.kpi-amber, .kpi-orange):is(.ml-kpi-card, .at-kpi-card, .cc-kpi-card, .cb-kpi-card, .gd-kpi-card, .bl-kpi-card)  { border-left-color: #fbd38d; }
+
+body .main-content .kpi-teal   :is(.ml-kpi-icon, .at-kpi-icon, .cc-kpi-icon, .cb-kpi-icon, .gd-kpi-icon, .bl-kpi-icon) { background: #e6fffa; color: #319795; }
+body .main-content .kpi-blue   :is(.ml-kpi-icon, .at-kpi-icon, .cc-kpi-icon, .cb-kpi-icon, .gd-kpi-icon, .bl-kpi-icon) { background: #ebf8ff; color: #3182ce; }
+body .main-content .kpi-purple :is(.ml-kpi-icon, .at-kpi-icon, .cc-kpi-icon, .cb-kpi-icon, .gd-kpi-icon, .bl-kpi-icon) { background: #faf5ff; color: #805ad5; }
+body .main-content .kpi-navy   :is(.ml-kpi-icon, .at-kpi-icon, .cc-kpi-icon, .cb-kpi-icon, .gd-kpi-icon, .bl-kpi-icon) { background: #eef3f8; color: #2d4a6b; }
+body .main-content .kpi-green  :is(.ml-kpi-icon, .at-kpi-icon, .cc-kpi-icon, .cb-kpi-icon, .gd-kpi-icon, .bl-kpi-icon) { background: #f0fff4; color: #38a169; }
+body .main-content .kpi-red    :is(.ml-kpi-icon, .at-kpi-icon, .cc-kpi-icon, .cb-kpi-icon, .gd-kpi-icon, .bl-kpi-icon) { background: #fff5f5; color: #e53e3e; }
+body .main-content :is(.kpi-amber, .kpi-orange) :is(.ml-kpi-icon, .at-kpi-icon, .cc-kpi-icon, .cb-kpi-icon, .gd-kpi-icon, .bl-kpi-icon) { background: #fffaf0; color: #dd6b20; }
+
+/* Color propio (por ejemplo, el mismo color de la serie en el gráfico): style="--kpi-color: #xxxxxx" */
+body .main-content .ml-kpi-card.kpi-propio { border-left-color: var(--kpi-color); }
+body .main-content .ml-kpi-card.kpi-propio .ml-kpi-icon {
+    color: var(--kpi-color);
+    background: #f4f6f9;
+    background: color-mix(in srgb, var(--kpi-color) 13%, #fff);
+}
+
+/* ── Textos: nunca se salen de la tarjeta ── */
+body .main-content :is(.ml-kpi-content, .at-kpi-content, .cc-kpi-content, .cb-kpi-content, .gd-kpi-content, .bl-kpi-content) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+}
+body .main-content :is(.ml-kpi-content, .at-kpi-content, .cc-kpi-content, .cb-kpi-content, .gd-kpi-content, .bl-kpi-content) > * {
+    max-width: 100%;
+    min-width: 0;
+}
+/* Etiqueta: hasta 2 líneas */
+body .main-content :is(.ml-kpi-label, .at-kpi-label, .cc-kpi-label, .cb-kpi-label, .gd-kpi-label, .bl-kpi-label) {
+    font-weight: 700;
+    color: #718096;
+    text-transform: uppercase;
+    text-align: center;
+    white-space: normal;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+/* Valor: una línea */
+body .main-content :is(.ml-kpi-value, .at-kpi-value, .cc-kpi-value, .cb-kpi-value, .gd-kpi-value, .bl-kpi-value) {
+    font-weight: 700;
+    color: #2d3748;
+    line-height: 1.1;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* Valor de texto (un nombre en lugar de un número): más chico y hasta 2 líneas */
+body .main-content :is(.ml-kpi-value, .at-kpi-value, .cc-kpi-value, .cb-kpi-value, .gd-kpi-value, .bl-kpi-value):is(.is-texto, :has(> .ml-kpi-texto)) {
+    font-size: 16px;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+/* Subtítulo: hasta 2 líneas (el texto completo queda en el title) */
+body .main-content :is(.ml-kpi-sub, .at-kpi-sub, .cc-kpi-sub, .cb-kpi-sub, .gd-kpi-sub, .bl-kpi-sub) {
+    color: #8a96a8;
+    text-align: center;
+    line-height: 1.3;
+    margin: 0;
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+/* ── Escritorio: tarjetas compactas (ancho fijo de hasta 270px), centradas y de igual alto ──
+   (en tablets, celulares y zoom alto manda kpi-responsive.css) */
+@media (min-width: 1001px) and (min-height: 501px) {
+    body .main-content { --kpi-ancho: 270px; --kpi-gap: 14px; }
+    body .main-content :is(.ml-kpi-cards, .at-kpi-cards, .cc-kpi-cards, .cb-kpi-cards, .gd-kpi-cards, .bl-kpi-cards) {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, var(--kpi-ancho)));
+        justify-content: center;
+        align-items: stretch;
+        gap: var(--kpi-gap);
+        max-width: none;
+        margin: 0 0 16px;
+        padding: 0;
+    }
+
+    /* Columnas según la cantidad: hasta 5 en una fila; 6 en una fila si entran (si no, dos filas de 3);
+       7 u 8 en filas de 4 (nunca una sola tarjeta suelta abajo) */
+    body .main-content :is(.ml-kpi-cards, .at-kpi-cards, .cc-kpi-cards, .cb-kpi-cards, .gd-kpi-cards, .bl-kpi-cards):has(> :last-child:nth-child(1)) { grid-template-columns: repeat(1, minmax(0, var(--kpi-ancho))); }
+    body .main-content :is(.ml-kpi-cards, .at-kpi-cards, .cc-kpi-cards, .cb-kpi-cards, .gd-kpi-cards, .bl-kpi-cards):has(> :last-child:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, var(--kpi-ancho))); }
+    body .main-content :is(.ml-kpi-cards, .at-kpi-cards, .cc-kpi-cards, .cb-kpi-cards, .gd-kpi-cards, .bl-kpi-cards):has(> :last-child:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, var(--kpi-ancho))); }
+    body .main-content :is(.ml-kpi-cards, .at-kpi-cards, .cc-kpi-cards, .cb-kpi-cards, .gd-kpi-cards, .bl-kpi-cards):has(> :last-child:nth-child(4)) { grid-template-columns: repeat(4, minmax(0, var(--kpi-ancho))); }
+    body .main-content :is(.ml-kpi-cards, .at-kpi-cards, .cc-kpi-cards, .cb-kpi-cards, .gd-kpi-cards, .bl-kpi-cards):has(> :last-child:nth-child(5)) { grid-template-columns: repeat(5, minmax(0, var(--kpi-ancho))); }
+    body .main-content :is(.ml-kpi-cards, .at-kpi-cards, .cc-kpi-cards, .cb-kpi-cards, .gd-kpi-cards, .bl-kpi-cards):has(> :last-child:nth-child(6)) { grid-template-columns: repeat(3, minmax(0, var(--kpi-ancho))); }
+    body .main-content :is(.ml-kpi-cards, .at-kpi-cards, .cc-kpi-cards, .cb-kpi-cards, .gd-kpi-cards, .bl-kpi-cards):has(> :last-child:nth-child(7)) { grid-template-columns: repeat(4, minmax(0, var(--kpi-ancho))); }
+    body .main-content :is(.ml-kpi-cards, .at-kpi-cards, .cc-kpi-cards, .cb-kpi-cards, .gd-kpi-cards, .bl-kpi-cards):has(> :last-child:nth-child(8)) { grid-template-columns: repeat(4, minmax(0, var(--kpi-ancho))); }
+}
+@media (min-width: 1700px) and (min-height: 501px) {
+    body .main-content :is(.ml-kpi-cards, .at-kpi-cards, .cc-kpi-cards, .cb-kpi-cards, .gd-kpi-cards, .bl-kpi-cards):has(> :last-child:nth-child(6)) { grid-template-columns: repeat(6, minmax(0, var(--kpi-ancho))); }
+}
+@media (min-width: 1001px) and (min-height: 501px) {
+    body .main-content :is(.ml-kpi-card, .at-kpi-card, .cc-kpi-card, .cb-kpi-card, .gd-kpi-card, .bl-kpi-card) {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 12px;
+        flex: none;
+        width: auto;
+        max-width: none;
+        height: auto;
+        min-height: 84px;
+        margin: 0;
+        padding: 12px 14px;
+    }
+    body .main-content :is(.ml-kpi-icon, .at-kpi-icon, .cc-kpi-icon, .cb-kpi-icon, .gd-kpi-icon, .bl-kpi-icon) {
+        width: 56px;
+        height: 56px;
+        flex-shrink: 0;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 26px;
+    }
+    body .main-content :is(.ml-kpi-label, .at-kpi-label, .cc-kpi-label, .cb-kpi-label, .gd-kpi-label, .bl-kpi-label) {
+        font-size: 13.5px;
+        letter-spacing: .2px;
+        line-height: 1.25;
+    }
+    body .main-content :is(.ml-kpi-value, .at-kpi-value, .cc-kpi-value, .cb-kpi-value, .gd-kpi-value, .bl-kpi-value) {
+        font-size: 26px;
+    }
+    body .main-content :is(.ml-kpi-value, .at-kpi-value, .cc-kpi-value, .cb-kpi-value, .gd-kpi-value, .bl-kpi-value):is(.is-texto, :has(> .ml-kpi-texto)) {
+        font-size: 16px;
+    }
+    body .main-content :is(.ml-kpi-sub, .at-kpi-sub, .cc-kpi-sub, .cb-kpi-sub, .gd-kpi-sub, .bl-kpi-sub) {
+        font-size: 11.5px;
+    }
+}

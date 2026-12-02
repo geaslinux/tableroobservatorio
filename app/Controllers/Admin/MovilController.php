@@ -13,8 +13,9 @@ class MovilController extends BaseController
     private function aplicarFiltros($model)
     {
         $search           = strtoupper($this->request->getGet('search') ?? '');
-        $filtro_ejercicio = $this->request->getGet('ejercicio') ?? '';
-        $filtro_tipo      = $this->request->getGet('tipo')      ?? '';
+        // Ejercicio y tipo admiten varios valores (desplegable múltiple y pastillas de los gráficos)
+        $filtro_ejercicio = filtro_lista('ejercicio');
+        $filtro_tipo      = filtro_lista('tipo');
         $filtro_estado    = $this->request->getGet('estado')    ?? '';
         $estado_modo      = $this->request->getGet('estado_modo') ?? 'todos';
 
@@ -24,8 +25,8 @@ class MovilController extends BaseController
                   ->groupEnd();
         }
 
-        if ($filtro_ejercicio) $model->where('ejercicio', $filtro_ejercicio);
-        if ($filtro_tipo)      $model->where('tipo', $filtro_tipo);
+        aplicar_filtro_lista($model, 'ejercicio', $filtro_ejercicio);
+        aplicar_filtro_lista($model, 'tipo', $filtro_tipo);
 
         if ($filtro_estado != '') {
             $model->where('estado', $filtro_estado);
@@ -36,12 +37,12 @@ class MovilController extends BaseController
         return compact('search', 'filtro_ejercicio', 'filtro_tipo', 'filtro_estado', 'estado_modo');
     }
 
-    private function statsBuilder($db, $filtro_ejercicio, $filtro_tipo, $filtro_estado)
+    private function statsBuilder($db, array $filtro_ejercicio, array $filtro_tipo, $filtro_estado)
     {
         $builder = $db->table('movil');
 
-        if ($filtro_ejercicio !== '') $builder->where('ejercicio', $filtro_ejercicio);
-        if ($filtro_tipo !== '')      $builder->like('tipo', $filtro_tipo);
+        aplicar_filtro_lista($builder, 'ejercicio', $filtro_ejercicio);
+        aplicar_filtro_lista($builder, 'tipo', $filtro_tipo);
 
         if ($filtro_estado != '') {
             $builder->where('estado', $filtro_estado);
@@ -122,16 +123,43 @@ class MovilController extends BaseController
             'ejercicio'
         );
 
-// Si hay filtro activo de ejercicio, comparamos solo ese. Si no, todos.
-$statsEjercicios = ($filtro_ejercicio !== '')
-    ? [$filtro_ejercicio]
-    : $ejercicios;
+        // Si hay filtro de ejercicio se comparan solo los elegidos; si no, todos
+        $statsEjercicios = $filtro_ejercicio !== [] ? $filtro_ejercicio : $ejercicios;
+
+        // Opciones de las pastillas con su cantidad: cada filtro se calcula sin sí mismo,
+        // así las opciones desmarcadas siguen a la vista para volver a marcarlas
+        $opcionesEjercicio = array_map(static fn ($r) => ['valor' => (string) $r['ejercicio'], 'cantidad' => (int) $r['cantidad']],
+            $this->statsBuilder($db, [], $filtro_tipo, $filtro_estado)
+                ->select('ejercicio, SUM(cantidad) AS cantidad')->groupBy('ejercicio')->orderBy('ejercicio', 'ASC')
+                ->get()->getResultArray());
+        $opcionesTipo = array_map(static fn ($r) => ['valor' => (string) $r['tipo'], 'cantidad' => (int) $r['cantidad']],
+            $this->statsBuilder($db, $filtro_ejercicio, [], $filtro_estado)
+                ->select('tipo, SUM(cantidad) AS cantidad')->groupBy('tipo')->orderBy('tipo', 'ASC')
+                ->get()->getResultArray());
+
+        // Tarjeta: vehículos por ejercicio con el detalle por tipo
+        $porEjercicio = [];
+        foreach ($statsFilas as $f) {
+            $ej = (string) $f['ejercicio'];
+            $porEjercicio[$ej] ??= ['ejercicio' => $ej, 'total' => 0, 'operativos' => 0, 'logistica' => 0, 'fuera' => 0];
+            $cant = (int) $f['cantidad'];
+            $porEjercicio[$ej]['total'] += $cant;
+            if ($f['tipo'] === 'MOVILES OPERATIVOS') $porEjercicio[$ej]['operativos'] += $cant;
+            if ($f['tipo'] === 'MOVILES LOGISTICA')  $porEjercicio[$ej]['logistica']  += $cant;
+            if ($f['tipo'] === 'FUERA DE SERVICIO')  $porEjercicio[$ej]['fuera']      += $cant;
+        }
+        $porEjercicio = array_values($porEjercicio);
+
+        // Disponibilidad: vehículos en servicio (operativos + logística) sobre el total
+        $disponibilidad = $totalGeneralCantidad > 0
+            ? round(($totalOperativos + $totalLogistica) * 100 / $totalGeneralCantidad, 1)
+            : null;
 
         $statsBarras = [];
         $statsTorta  = [];
 
         if (!empty($statsEjercicios)) {
-            $statsBarras = $this->statsBuilder($db, '', $filtro_tipo, $filtro_estado)
+            $statsBarras = $this->statsBuilder($db, [], $filtro_tipo, $filtro_estado)
                 ->whereIn('ejercicio', $statsEjercicios)
                 ->select('tipo, ejercicio, SUM(cantidad) as cantidad')
                 ->groupBy('tipo, ejercicio')
@@ -139,7 +167,7 @@ $statsEjercicios = ($filtro_ejercicio !== '')
                 ->orderBy('tipo', 'ASC')
                 ->get()->getResultArray();
 
-            $statsTorta = $this->statsBuilder($db, '', $filtro_tipo, $filtro_estado)
+            $statsTorta = $this->statsBuilder($db, [], $filtro_tipo, $filtro_estado)
                 ->whereIn('ejercicio', $statsEjercicios)
                 ->select('ejercicio, SUM(cantidad) as total')
                 ->groupBy('ejercicio')
@@ -181,6 +209,10 @@ $statsEjercicios = ($filtro_ejercicio !== '')
             'statsBarras'           => $statsBarras,
             'statsEjercicios'       => $statsEjercicios,
             'statsTorta'            => $statsTorta,
+            'opcionesEjercicio'     => $opcionesEjercicio,
+            'opcionesTipo'          => $opcionesTipo,
+            'porEjercicio'          => $porEjercicio,
+            'disponibilidad'        => $disponibilidad,
             'nuevas'                => $nuevas,
             'modificadas'           => $modificadas,
             'ultimaVista'           => $ultimaVista,
