@@ -63,6 +63,12 @@ writable/uploads/*
 writable/debugbar/*
 !writable/debugbar/.gitkeep
 
+# Respaldos y exportaciones con datos de pacientes: nunca al repositorio
+writable/*.csv
+writable/*.xlsx
+writable/*.sql
+writable/*.sql.gz
+
 php_errors.log
 
 #-------------------------
